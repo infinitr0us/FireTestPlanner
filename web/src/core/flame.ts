@@ -69,7 +69,7 @@ export interface ZipEntry {
   extract(): Promise<Uint8Array>;
 }
 
-export function listZip(bytes: Uint8Array): Map<string, ZipEntry> {
+export function listZip(bytes: Uint8Array, rejectDuplicates = false): Map<string, ZipEntry> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let eocd = -1;
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 65535); i -= 1) {
@@ -94,6 +94,7 @@ export function listZip(bytes: Uint8Array): Map<string, ZipEntry> {
     const name = new TextDecoder().decode(bytes.subarray(offset + 46, offset + 46 + nameLength));
     offset += 46 + nameLength + extraLength + commentLength;
     if (offset > eocd) throw new Error(i18n.t("corrupt ZIP central directory"));
+    if (rejectDuplicates && entries.has(name)) throw new Error(i18n.t("Duplicate ZIP member {p1}", { p1: name }));
     entries.set(name, { extract: async () => {
       if (flags & 1) throw new Error(i18n.t("ZIP entry {p1} is encrypted", { p1: name }));
       if (local + 30 > bytes.length || view.getUint32(local, true) !== 0x04034b50) throw new Error(i18n.t("corrupt ZIP local header for {p1}", { p1: name }));

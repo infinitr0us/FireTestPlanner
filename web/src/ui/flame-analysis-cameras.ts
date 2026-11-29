@@ -9,14 +9,15 @@
  */
 
 import {
-  fillTemplate, joinPath, type EventImage, type EventManifest, type HullProjection,
+  fillTemplate, instantAt, joinPath, localText, thermalInstant, thermalHullInstant, type EventImage, type EventManifest, type HullProjection,
 } from '../core/flame-analysis';
 import type { AnalysisSource } from '../io/flame-analysis-source';
+import { ThermalPictures, thermalBar, thermalCaption, thermalPointer, type ThermalPicture } from './flame-analysis-thermal';
 import { h } from './dom';
 import * as i18n from './i18n';
 
 export type PictureMode = 'closeup' | 'whole';
-export interface TileCamera { id: string; label: string }
+export interface TileCamera { id: string; label: string; sizeMismatch?: boolean }
 
 /** Decoded pictures kept at once: the instant on screen and those ahead of the clock. */
 const CACHE_LIMIT = 48;
@@ -64,9 +65,31 @@ export function packTiles(aspects: number[], width: number, height: number, capt
   return best;
 }
 
+interface ThermalTile {
+  summary: HTMLElement;
+  readout: HTMLElement;
+  missing: HTMLElement;
+  frame?: ThermalPicture;
+  requested?: number;
+}
+
+interface CameraTile {
+  figure: HTMLElement;
+  canvas: HTMLCanvasElement;
+  caption: HTMLElement;
+  flag: HTMLElement;
+  agreement: HTMLElement;
+  drawn: number;
+  drawnPath: string;
+  dirty: boolean;
+  thermal?: ThermalTile;
+}
+
 export class CameraTiles {
   readonly element = h('div', { class: 'flame-analysis__tiles' });
-  private tiles = new Map<string, { figure: HTMLElement; canvas: HTMLCanvasElement; caption: HTMLElement; flag: HTMLElement; agreement: HTMLElement; drawn: number; drawnPath: string; dirty: boolean }>();
+  readonly thermal = new Map<string, ThermalPictures>();
+  private time = 0;
+  private tiles = new Map<string, CameraTile>();
   private cache = new Map<string, Promise<ImageBitmap>>();
   private bitmaps = new Map<string, ImageBitmap>();
   /** The pictures of the instant on screen: never evicted, whatever is read ahead. */
@@ -85,11 +108,12 @@ export class CameraTiles {
     private source: AnalysisSource,
     private event: EventManifest,
     private folder: string,
-    private cameras: TileCamera[],
+    readonly cameras: TileCamera[],
     private outlines: Map<string, Float32Array[][]>,
     private onOpen: (camera: string) => void,
   ) {
-    this.mode = cameras.every((c) => event.images[c.id]?.closeup) ? 'closeup' : 'whole';
+    this.mode = this.hasCloseups ? 'closeup' : 'whole';
+    for (const camera of event.thermal ?? []) this.thermal.set(camera.camera, new ThermalPictures(camera, source, folder));
     for (const camera of cameras) {
       const canvas = h('canvas', { class: 'flame-analysis__picture', role: 'img' });
       const caption = h('span', { class: 'flame-analysis__tile-name' }, [camera.label]);
@@ -104,23 +128,49 @@ export class CameraTiles {
         }, [canvas]),
         h('figcaption', {}, [caption, agreement, flag]),
       ]);
-      const image = event.images[camera.id];
+      const thermal = this.thermal.get(camera.id)?.camera;
+      const image = this.image(camera.id);
+      let controls: ThermalTile | undefined;
+      if (thermal) {
+        const summary = h('span', { class: 'flame-analysis__thermal-summary' });
+        const readout = h('span', { class: 'flame-analysis__thermal-readout' });
+        const missing = h('span', { class: 'flame-analysis__thermal-missing' });
+        controls = { summary, readout, missing };
+        const button = figure.querySelector('button')!;
+        button.append(missing, readout);
+        const details = figure.querySelector('figcaption')!;
+        details.append(summary, thermalBar(thermal));
+        if (camera.sizeMismatch) details.append(h('span', { class: 'flame-analysis__tile-flag' }, [i18n.t("Picture size differs from calibration; hull unavailable")]));
+        figure.dataset.thermal = camera.id;
+        figure.title = localText(thermal.note);
+        thermalPointer(canvas, readout, () => controls?.frame, thermal.range_C);
+      }
       figure.style.setProperty('--tile-aspect', String(image.size_px[0] / image.size_px[1]));
-      this.tiles.set(camera.id, { figure, canvas, caption, flag, agreement, drawn: -1, drawnPath: '', dirty: true });
+      this.tiles.set(camera.id, { figure, canvas, caption, flag, agreement, thermal: controls, drawn: -1, drawnPath: '', dirty: true });
       this.element.append(figure);
     }
     this.element.dataset.count = String(cameras.length);
   }
 
   get pictureMode(): PictureMode { return this.mode; }
-  get hasCloseups(): boolean { return this.cameras.every((c) => this.event.images[c.id]?.closeup); }
+  get hasCloseups(): boolean { return this.event.cameras.every(id => this.event.images[id]?.closeup); }
+
+  image(id: string): EventImage {
+    const camera = this.thermal.get(id)?.camera;
+    return camera ? { size_px: camera.size_px, display_px: camera.size_px } : this.event.images[id];
+  }
+
+  hullIndex(id: string, pictureIndex: number): number {
+    const camera = this.thermal.get(id)?.camera;
+    return camera ? thermalHullInstant(this.event.instants.t_s, camera.instants.t_s[pictureIndex]) : pictureIndex;
+  }
 
   setMode(mode: PictureMode): void {
     if (mode === 'closeup' && !this.hasCloseups) mode = 'whole';
     if (mode === this.mode) return;
     this.mode = mode;
     for (const tile of this.tiles.values()) tile.dirty = true;
-    this.show(this.index);
+    this.show(this.index, this.time);
   }
 
   /** The hull check: the 3-D flame at an instant through a camera, or null to hide it. */
@@ -129,7 +179,7 @@ export class CameraTiles {
     this.hull = projection;
     this.shares.clear();
     for (const tile of this.tiles.values()) tile.dirty = true;
-    this.show(this.index);
+    this.show(this.index, this.time);
   }
   get hullCheckOn(): boolean { return this.hull !== null; }
 
@@ -137,7 +187,7 @@ export class CameraTiles {
     if (shown === this.outlinesShown) return;
     this.outlinesShown = shown;
     for (const tile of this.tiles.values()) tile.dirty = true;
-    this.show(this.index);
+    this.show(this.index, this.time);
   }
 
   /** The picture of a camera at an instant, as the current mode shows it. */
@@ -173,12 +223,14 @@ export class CameraTiles {
   }
 
   /** Show instant `index`; pictures not decoded yet keep the tile's last picture. */
-  show(index: number): void {
+  show(index: number, time = this.event.instants.t_s[index]): void {
     this.index = index;
     if (index < 0) return;
-    this.pinned = new Set(this.cameras.map((camera) => this.picturePath(camera.id, index)));
+    this.showThermal(time);
+    this.pinned = new Set(this.event.cameras.map(id => this.picturePath(id, index)));
     for (const camera of this.cameras) {
       const tile = this.tiles.get(camera.id)!;
+      if (this.thermal.has(camera.id)) continue;
       const mode = this.mode;
       const path = this.picturePath(camera.id, index, mode);
       const place = placement(this.event.images[camera.id], mode);
@@ -198,13 +250,55 @@ export class CameraTiles {
     }
   }
 
+  showThermal(time: number): void {
+    this.time = time;
+    for (const [id, pictures] of this.thermal) {
+      const camera = pictures.camera, tile = this.tiles.get(id)!;
+      const controls = tile.thermal!;
+      const i = thermalInstant(camera, time);
+      if (i === controls.requested && !tile.dirty) continue;
+      controls.requested = i;
+      if (i !== tile.drawn || !controls.frame) {
+        tile.canvas.hidden = true;
+        controls.frame = undefined;
+        tile.drawn = -1;
+        controls.readout.textContent = controls.summary.textContent = tile.flag.textContent = tile.agreement.textContent = '';
+        controls.missing.textContent = i < 0 ? i18n.t("No IR picture") : i18n.t("loading");
+        tile.canvas.setAttribute('aria-label', controls.missing.textContent);
+      }
+      if (i < 0) { tile.dirty = false; continue; }
+      const current = () => !this.disposed && i === thermalInstant(camera, this.time);
+      if (!controls.frame) tile.dirty = false;
+      pictures.get(i).then(frame => {
+        if (!current() || (!tile.dirty && tile.drawn === i)) return;
+        tile.canvas.hidden = false;
+        controls.missing.textContent = '';
+        controls.frame = frame;
+        this.draw(id, i, frame.canvas, placement(this.image(id), 'whole'));
+        tile.dirty = false;
+        controls.summary.textContent = thermalCaption(camera.instants.t_s[i] - this.event.onset_s, frame.peak, camera.range_C);
+        tile.canvas.setAttribute('aria-label', tile.caption.textContent + ' · ' + controls.summary.textContent);
+      }).catch((err: Error) => {
+        if (current()) {
+          controls.missing.textContent = i18n.t("Picture missing") + ' · ' + err.message;
+          tile.dirty = false; // retry when revisiting this exposure
+        }
+      });
+    }
+  }
+
   /** Decode the pictures of the next instants ahead of the clock: as many instants
    *  as the cache holds beside the one on screen, so more cameras read less far ahead. */
   prefetch(indices: number[]): void {
     const ahead = Math.max(1, Math.floor(CACHE_LIMIT / this.cameras.length) - 1);
     for (const i of indices.slice(0, ahead)) {
       if (i < 0 || i >= this.event.instants.stem.length) continue;
-      for (const camera of this.cameras) void this.bitmap(this.picturePath(camera.id, i)).catch(() => undefined);
+      for (const id of this.event.cameras) void this.bitmap(this.picturePath(id, i)).catch(() => undefined);
+    }
+    for (const pictures of this.thermal.values()) {
+      const camera = pictures.camera;
+      const next = instantAt(camera.instants.t_s, this.time) + 1;
+      if (next < camera.instants.t_s.length) void pictures.get(next).catch(() => undefined);
     }
   }
 
@@ -218,12 +312,12 @@ export class CameraTiles {
       for (const name of ['--tile-h', '--tiles-w']) el.style.removeProperty(name);
       return 0;
     }
-    const aspects = this.cameras.map((c) => { const p = placement(this.event.images[c.id], this.mode); return p.width / p.height; });
+    const aspects = this.cameras.map((c) => { const p = placement(this.image(c.id), this.mode); return p.width / p.height; });
     // A caption's lines: the camera's name (with the edge flag beside it) and, with the
     // hull check, the coverage line; plus the figure's gap above them.
     const first = this.tiles.values().next().value?.figure.querySelector('figcaption');
     const line = Math.ceil(parseFloat(first ? getComputedStyle(first).fontSize : '11') * 1.4);
-    const fit = packTiles(aspects, box.width, box.height, line * (this.hull ? 2 : 1) + 4, 6);
+    const fit = packTiles(aspects, box.width, box.height, line * ((this.hull ? 2 : 1) + (this.thermal.size ? 4 : 0)) + 4, 6);
     el.classList.add('flame-analysis__tiles--packed');
     el.style.setProperty('--tile-h', `${fit.height}px`);
     el.style.setProperty('--tiles-w', `${fit.width + 1}px`);
@@ -237,7 +331,7 @@ export class CameraTiles {
     });
   }
 
-  private draw(camera: string, index: number, bitmap: ImageBitmap, place: Placement): void {
+  private draw(camera: string, index: number, bitmap: ImageBitmap | HTMLCanvasElement, place: Placement): void {
     const tile = this.tiles.get(camera)!;
     const canvas = tile.canvas;
     if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
@@ -246,9 +340,11 @@ export class CameraTiles {
       tile.figure.style.setProperty('--tile-aspect', String(bitmap.width / bitmap.height));
     }
     const ctx = canvas.getContext('2d')!;
+    if (this.thermal.has(camera)) ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(bitmap, 0, 0);
     const rings = this.outlines.get(camera)?.[index] ?? [];
-    const projection = this.hull?.(camera, index) ?? null;
+    const hullIndex = this.hullIndex(camera, index);
+    const projection = hullIndex < 0 ? null : this.hull?.(camera, hullIndex) ?? null;
     if (projection) {
       drawHull(ctx, projection, place, bitmap.width / place.width);
     }
@@ -256,6 +352,7 @@ export class CameraTiles {
     // rests on the instant, with a caption of the same length meanwhile.
     const known = this.shares.get(`${camera}/${index}`);
     if (!this.hull) tile.agreement.textContent = '';
+    else if (this.thermal.has(camera) && (!projection || !rings.length)) tile.agreement.textContent = coverageCaption(null);
     else if (known !== undefined) tile.agreement.textContent = coverageCaption(known);
     else {
       tile.agreement.textContent = i18n.t("3-D flame covers {p1} of the outline", { p1: '…' });
@@ -264,11 +361,11 @@ export class CameraTiles {
     if (this.outlinesShown) drawOutline(ctx, rings, place, bitmap.width / place.width, lineWidthFor(canvas));
     tile.drawn = index;
     const named = this.cameras.find((c) => c.id === camera)!;
-    tile.canvas.setAttribute('aria-label', this.caption(named, index));
+    if (!this.thermal.has(camera)) tile.canvas.setAttribute('aria-label', this.caption(named, index));
     // The board's readout gives the time of a current picture; the caption names the
     // camera, and says which instant it holds only while a newer one is loading.
     tile.caption.textContent = named.label;
-    tile.flag.textContent = this.event.quality?.outsideFrame?.[camera]?.includes(index) ? i18n.t("flame at the picture's edge") : '';
+    tile.flag.textContent = (this.thermal.get(camera)?.camera.quality?.outsideFrame ?? this.event.quality?.outsideFrame?.[camera])?.includes(index) ? i18n.t("flame at the picture's edge") : '';
   }
 
   /** A camera's picture at any instant, as the tiles show it (close-up or whole),
@@ -297,7 +394,8 @@ export class CameraTiles {
     const key = `${camera}/${index}`;
     let share = this.shares.get(key);
     if (share === undefined) {
-      const projection = this.hull(camera, index);
+      const hullIndex = this.hullIndex(camera, index);
+      const projection = hullIndex < 0 ? null : this.hull(camera, hullIndex);
       share = projection ? coverage(this.outlines.get(camera)?.[index] ?? [], projection) : null;
       this.shares.set(key, share);
     }
@@ -311,6 +409,7 @@ export class CameraTiles {
     for (const bitmap of this.bitmaps.values()) bitmap.close();
     this.bitmaps.clear();
     this.cache.clear();
+    this.thermal.clear();
     this.element.remove();
   }
 }

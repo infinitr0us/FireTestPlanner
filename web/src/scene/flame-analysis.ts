@@ -174,6 +174,13 @@ export class AnalysisScene {
     this.resize();
   }
 
+  /** Event-specific tile labels follow the calibrated plan cameras when switching events. */
+  setCameraLabels(labels: Map<string, string>): void {
+    this.site.traverse(o => {
+      if (o instanceof CSS2DObject && labels.has(o.userData.planId)) o.element.textContent = labels.get(o.userData.planId)!;
+    });
+  }
+
   /** The site plan, with each analysis camera labelled by its short name. */
   setSite(doc: PlanDocument, cameraLabels: Map<string, string>): void {
     this.clear(this.site);

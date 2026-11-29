@@ -4,7 +4,7 @@ import { deferred, fakeDocument, fakeEncoder, settle } from './flame-analysis-te
 import { qualityKey } from './flame-analysis-plots';
 afterEach(() => vi.unstubAllGlobals());
 const options: VideoOptions = { layout: 'board', width: 1280, from: 0, to: 0, speed: 1 };
-const composer = (draw = async () => {}): any => ({ canvas: { width: 1280, height: 720 }, draw, pixels: () => new Uint8ClampedArray(1280 * 720 * 4) });
+const composer = (draw = async () => {}): any => ({ canvas: { width: 1280, height: 720 }, draw, frameTime: (i: number) => i, pixels: () => new Uint8ClampedArray(1280 * 720 * 4) });
 
 describe('video timing and encoder contract (B11, B13, B17, B20)', () => {
   it.each([1, 0.5, 0.25])('holds source instants at every 30 Hz output sample and includes the endpoint at x%s', (speed) => {
@@ -26,6 +26,17 @@ describe('video timing and encoder contract (B11, B13, B17, B20)', () => {
     await settle(); controller.abort(); stop.resolve(); await rejected;
     expect(encoders[0].state).toBe('closed');
     if (stage === 'draw') expect(encoders[0].timestamps).toEqual([]);
+  });
+  it('redraws a thermal exposure and its expiry between two RGB instants', async () => {
+    fakeEncoder();
+    const times = [0, 0.3];
+    const camera = { instants: { t_s: [0.07] }, hold_s: 0.08 };
+    const c = Object.assign(Object.create(Composer.prototype), {
+      source: { times, cameras: [{ thermal: { camera } }] }, canvas: { width: 16, height: 16 },
+      draw: vi.fn(async () => {}), pixels: () => new Uint8ClampedArray(16 * 16 * 4),
+    });
+    await encodeVideo(c, times, { ...options, to: 0.3 }, () => {});
+    expect(c.draw.mock.calls).toEqual([[0, 0], [0, 3 / 30], [0, 5 / 30], [1, 0.3]]);
   });
   it('fails on reordered encoder output without sorting it (reviewer R8)', async () => {
     fakeEncoder({ order: [0, 2, 1] });
@@ -111,7 +122,7 @@ describe('the colour of the video', () => {
     // A white picture at the first instant, a black one at the second.
     let drawn = -1;
     const pixels = vi.fn(() => new Uint8ClampedArray(1280 * 720 * 4).fill(drawn === 0 ? 255 : 0));
-    const bytes = await encodeVideo({ canvas: { width: 1280, height: 720 }, draw: async (index: number) => { drawn = index; }, pixels } as any,
+    const bytes = await encodeVideo({ canvas: { width: 1280, height: 720 }, frameTime: (i: number) => i, draw: async (index: number) => { drawn = index; }, pixels } as any,
       [0, 1], { ...options, to: 1 }, () => {});
     expect(made).toHaveLength(31);
     expect(pixels).toHaveBeenCalledTimes(2); // two instants, however many frames hold them

@@ -11,7 +11,7 @@ import pytest
 from fireplan.flame import read_frame
 from fireplan.flame_analysis import (
     FlameAnalysis, FlameAnalysisError, _inside, _validate, ANALYSIS_FORMAT, EVENT_FORMAT,
-    fill_template, read_mesh, read_series_csv, write_mesh,
+    fill_template, read_mesh, read_series_csv, write_mesh, write_thermal_npz,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -326,3 +326,81 @@ def test_default_npz_writer_is_byte_identical(tmp_path):
     writer.write_npz(explicit, voxels, voxel_size=writer.SIZE)
     assert implicit.read_bytes() == explicit.read_bytes()
     assert read_frame(str(implicit))[1] == writer.SIZE
+
+THERMAL = json.loads((CORPUS / "thermal.json").read_text())
+
+
+@pytest.fixture
+def thermal_folder(folder):
+    edit(folder / "analysis.json", lambda a: a["cameras"].extend(
+        {"id": cid, "planCameraId": "camA"} for cid in ("ir", "ir2", "ir3", "ir4", "ir5")))
+    def upgrade(e):
+        e.update(version="1.3.0", thermal=[copy.deepcopy(THERMAL["thermal"])])
+        e["series"].append({**e["series"][0], "id": "power", "quantity": "radiantPower", "role": "measured"})
+        e["series"][-1].pop("basis", None)
+    edit(folder / "event.json", upgrade)
+    path = folder / "thermal"
+    path.mkdir()
+    for stem in ["a", "b"]:
+        write_thermal_npz(path / (stem + ".npz"), np.ones((2, 3)))
+    (path / "outlines.json").write_text(json.dumps({"format": "fireplan-flame-outlines", "version": "1.0.0",
+        "size_px": [3, 2], "camera": "ir", "outlines": [[], []]}))
+    return folder
+
+
+@pytest.mark.parametrize("case", THERMAL["cases"], ids=lambda c: c["name"])
+def test_thermal_corpus(thermal_folder, case):
+    def mutate(e):
+        keys = [int(k) if k.isdigit() else k for k in case["path"].split(".")]
+        for k in keys[:-1]:
+            e = e[k]
+        if case.get("remove"):
+            del e[keys[-1]]
+        else:
+            e[keys[-1]] = case["value"]
+    edit(thermal_folder / "event.json", mutate)
+    issues = FlameAnalysis.load(thermal_folder).check()
+    assert (not any(i.severity == "error" for i in issues)) == case["accept"], issues
+
+
+def test_thermal_writer(tmp_path):
+    from zipfile import ZipFile, ZIP_DEFLATED
+    path = tmp_path / "picture.npz"
+    write_thermal_npz(path, np.array([[np.nan, 0, -1], [300.24, 312.16, 7000]]))
+    with ZipFile(path) as z:
+        assert [(i.filename, i.compress_type) for i in z.infolist()] == [("temperature_dK.npy", ZIP_DEFLATED)]
+    with np.load(path) as z:
+        a = z["temperature_dK"]
+        assert a.dtype == np.uint16 and a.tolist() == [[0, 1, 1], [3002, 3122, 65535]]
+
+
+@pytest.mark.parametrize("case", json.loads((CORPUS / "thermal-arrays/cases.json").read_text()), ids=lambda c: c["name"])
+def test_thermal_npz_corpus(thermal_folder, case):
+    from fireplan.flame_analysis import read_thermal_npz
+    path = thermal_folder / "thermal/b.npz"
+    shutil.copyfile(CORPUS / "thermal-arrays" / (case["name"] + ".npz"), path)
+    analysis = FlameAnalysis.load(thermal_folder)
+    assert [i.code for i in analysis.check(False)] == ["thermal-size"]
+    issues = analysis.check(True)
+    if case["accept"]:
+        assert read_thermal_npz(path, [3, 2]).tolist() == [[0, 2932, 4000], [8192, 14732, 65535]]
+        assert [i.code for i in issues] == ["thermal-size"]
+    else:
+        assert any(i.code == "thermal-file" and "b.npz" in i.message for i in issues)
+
+
+def test_deep_thermal_outlines_and_missing_files(thermal_folder):
+    (thermal_folder / "thermal/b.npz").unlink()
+    edit(thermal_folder / "thermal/outlines.json", lambda o: o.update(size_px=[2, 3]))
+    a = FlameAnalysis.load(thermal_folder)
+    assert {i.code for i in a.check(False)} == {"thermal-file-missing", "thermal-size"}
+    assert {i.code for i in a.check(True)} == {"thermal-file-missing", "thermal-size", "thermal-outlines"}
+
+
+@pytest.mark.parametrize("version", ["1.0.0", "1.1.0", "1.2.0"])
+def test_radiant_power_requires_1_3(thermal_folder, version):
+    def downgrade(e):
+        e.pop("thermal")
+        e["version"] = version
+    edit(thermal_folder / "event.json", downgrade)
+    assert any(i.severity == "error" and "quantity" in i.message for i in FlameAnalysis.load(thermal_folder).check())

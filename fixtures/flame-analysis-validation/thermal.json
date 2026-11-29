@@ -1,0 +1,114 @@
+{
+  "thermal": {
+    "camera": "ir",
+    "label": {
+      "en": "IR"
+    },
+    "note": "synthetic",
+    "instants": {
+      "t_s": [
+        0.25,
+        1.25
+      ],
+      "stem": [
+        "a",
+        "b"
+      ]
+    },
+    "size_px": [
+      3,
+      2
+    ],
+    "hold_s": 0.5,
+    "files": {
+      "temperature": "thermal/{stem}.npz",
+      "outlines": "thermal/outlines.json"
+    },
+    "display": {
+      "min_C": 300,
+      "max_C": 1100,
+      "greyFrom_C": 0
+    },
+    "range_C": [
+      250,
+      1200
+    ],
+    "quality": {
+      "outsideFrame": [
+        1
+      ]
+    }
+  },
+  "cases": [
+    {"name": "radiant power without a thermal camera", "path": "thermal", "remove": true, "accept": true},
+    {"name": "thermal camera without any series", "path": "series", "value": [], "accept": true},
+    {"name": "thermal in 1.0.0", "path": "version", "value": "1.0.0", "accept": false},
+    {"name": "thermal in 1.1.0", "path": "version", "value": "1.1.0", "accept": false},
+    {"name": "thermal in 1.2.0", "path": "version", "value": "1.2.0", "accept": false},
+    {"name": "thermal = []", "path": "thermal", "value": [], "accept": false},
+    {"name": "thermal = [{}, {}, {}, {}, {}]", "path": "thermal", "value": [{}, {}, {}, {}, {}], "accept": false},
+    {"name": "thermal.0.camera = camA", "path": "thermal.0.camera", "value": "camA", "accept": false},
+    {"name": "thermal.0.camera = unknown", "path": "thermal.0.camera", "value": "unknown", "accept": false},
+    {"name": "thermal.0.instants.t_s = []", "path": "thermal.0.instants.t_s", "value": [], "accept": false},
+    {"name": "thermal.0.instants.t_s = [1, 1]", "path": "thermal.0.instants.t_s", "value": [1, 1], "accept": false},
+    {"name": "thermal.0.instants.t_s = [1, 0]", "path": "thermal.0.instants.t_s", "value": [1, 0], "accept": false},
+    {"name": "thermal.0.instants.t_s = [1]", "path": "thermal.0.instants.t_s", "value": [1], "accept": false},
+    {"name": "thermal.0.instants.t_s = [1, 'nan']", "path": "thermal.0.instants.t_s", "value": [1, "nan"], "accept": false},
+    {"name": "thermal.0.instants.stem = ['a', 'a']", "path": "thermal.0.instants.stem", "value": ["a", "a"], "accept": false},
+    {"name": "thermal.0.instants.stem = ['a', '/b']", "path": "thermal.0.instants.stem", "value": ["a", "/b"], "accept": false},
+    {"name": "thermal.0.hold_s = 0", "path": "thermal.0.hold_s", "value": 0, "accept": false},
+    {"name": "thermal.0.hold_s = -1", "path": "thermal.0.hold_s", "value": -1, "accept": false},
+    {"name": "thermal.0.size_px = [0, 3]", "path": "thermal.0.size_px", "value": [0, 3], "accept": false},
+    {"name": "thermal.0.size_px = [2]", "path": "thermal.0.size_px", "value": [2], "accept": false},
+    {"name": "thermal.0.files.temperature = ir/{cam}/{stem}.npz", "path": "thermal.0.files.temperature", "value": "ir/{cam}/{stem}.npz", "accept": false},
+    {"name": "thermal.0.files.temperature = ir/file.npz", "path": "thermal.0.files.temperature", "value": "ir/file.npz", "accept": false},
+    {"name": "thermal.0.files.temperature = ../{stem}", "path": "thermal.0.files.temperature", "value": "../{stem}", "accept": false},
+    {"name": "thermal.0.files.temperature = {other}", "path": "thermal.0.files.temperature", "value": "{other}", "accept": false},
+    {"name": "thermal.0.files.outlines = /{stem}", "path": "thermal.0.files.outlines", "value": "/{stem}", "accept": false},
+    {"name": "thermal.0.files.outlines = ../outlines.json", "path": "thermal.0.files.outlines", "value": "../outlines.json", "accept": false},
+    {"name": "thermal.0.display.min_C = 1100", "path": "thermal.0.display.min_C", "value": 1100, "accept": false},
+    {"name": "thermal.0.display.min_C = 1200", "path": "thermal.0.display.min_C", "value": 1200, "accept": false},
+    {"name": "thermal.0.display.greyFrom_C = 300", "path": "thermal.0.display.greyFrom_C", "value": 300, "accept": false},
+    {"name": "thermal.0.display.greyFrom_C = 301", "path": "thermal.0.display.greyFrom_C", "value": 301, "accept": false},
+    {"name": "thermal.0.range_C = [8, 7]", "path": "thermal.0.range_C", "value": [8, 7], "accept": false},
+    {"name": "thermal.0.range_C = [3, 3]", "path": "thermal.0.range_C", "value": [3, 3], "accept": false},
+    {"name": "thermal.0.range_C = [3]", "path": "thermal.0.range_C", "value": [3], "accept": false},
+    {"name": "thermal.0.range_C = ['a', 3]", "path": "thermal.0.range_C", "value": ["a", 3], "accept": false},
+    {"name": "thermal.0.quality.outsideFrame = [-1]", "path": "thermal.0.quality.outsideFrame", "value": [-1], "accept": false},
+    {"name": "thermal.0.quality.outsideFrame = [2]", "path": "thermal.0.quality.outsideFrame", "value": [2], "accept": false},
+    {"name": "thermal.0.quality.outsideFrame = [1, 1]", "path": "thermal.0.quality.outsideFrame", "value": [1, 1], "accept": false},
+    {"name": "thermal.0.quality.outsideFrame = [0.5]", "path": "thermal.0.quality.outsideFrame", "value": [0.5], "accept": false},
+    {"name": "thermal.0.coefficient = 2", "path": "thermal.0.coefficient", "value": 2, "accept": false},
+    {"name": "thermal.0.display.extra = True", "path": "thermal.0.display.extra", "value": true, "accept": false},
+    {"name": "thermal.0.label = {'fr': 'IR'}", "path": "thermal.0.label", "value": {"fr": "IR"}, "accept": false},
+    {"name": "thermal.0.note = None", "path": "thermal.0.note", "value": null, "accept": false},
+    {"name": "series.2.unit = m2", "path": "series.2.unit", "value": "m2", "accept": false},
+    {"name": "series.2.role = reconstructed", "path": "series.2.role", "value": "reconstructed", "accept": false},
+    {"name": "series.2.basis = total", "path": "series.2.basis", "value": "total", "accept": false},
+    {"name": "series.2.responseTime_s = 1", "path": "series.2.responseTime_s", "value": 1, "accept": false},
+    {"name": "series.2.object = camA", "path": "series.2.object", "value": "camA", "accept": false},
+    {"name": "estimated radiant power", "path": "series.2.role", "value": "estimated", "accept": true},
+    {"name": "missing camera", "path": "thermal.0.camera", "remove": true, "accept": false},
+    {"name": "missing size_px", "path": "thermal.0.size_px", "remove": true, "accept": false},
+    {"name": "missing files", "path": "thermal.0.files", "remove": true, "accept": false},
+    {"name": "missing display", "path": "thermal.0.display", "remove": true, "accept": false},
+    {"name": "missing instants", "path": "thermal.0.instants", "remove": true, "accept": false},
+    {"name": "missing hold_s", "path": "thermal.0.hold_s", "remove": true, "accept": false},
+    {"name": "missing files.temperature", "path": "thermal.0.files.temperature", "remove": true, "accept": false},
+    {"name": "missing display.min_C", "path": "thermal.0.display.min_C", "remove": true, "accept": false},
+    {"name": "missing display.max_C", "path": "thermal.0.display.max_C", "remove": true, "accept": false},
+    {"name": "optional range_C", "path": "thermal.0.range_C", "remove": true, "accept": true},
+    {"name": "optional quality", "path": "thermal.0.quality", "remove": true, "accept": true},
+    {"name": "optional note", "path": "thermal.0.note", "remove": true, "accept": true},
+    {"name": "optional label", "path": "thermal.0.label", "remove": true, "accept": true},
+    {"name": "optional display.greyFrom_C", "path": "thermal.0.display.greyFrom_C", "remove": true, "accept": true},
+    {"name": "optional files.outlines", "path": "thermal.0.files.outlines", "remove": true, "accept": true},
+    {"name": "duplicate thermal camera", "path": "thermal", "value": [{"camera": "ir", "label": {"en": "IR"}, "note": "synthetic", "instants": {"t_s": [0.25, 1.25], "stem": ["a", "b"]}, "size_px": [3, 2], "hold_s": 0.5, "files": {"temperature": "thermal/{stem}.npz", "outlines": "thermal/outlines.json"}, "display": {"min_C": 300, "max_C": 1100, "greyFrom_C": 0}, "range_C": [250, 1200], "quality": {"outsideFrame": [1]}}, {"camera": "ir", "label": {"en": "IR"}, "note": "synthetic", "instants": {"t_s": [0.25, 1.25], "stem": ["a", "b"]}, "size_px": [3, 2], "hold_s": 0.5, "files": {"temperature": "thermal/{stem}.npz", "outlines": "thermal/outlines.json"}, "display": {"min_C": 300, "max_C": 1100, "greyFrom_C": 0}, "range_C": [250, 1200], "quality": {"outsideFrame": [1]}}], "accept": false},
+    {"name": "four thermal cameras", "path": "thermal", "value": [{"camera": "ir", "label": {"en": "IR"}, "note": "synthetic", "instants": {"t_s": [0.25, 1.25], "stem": ["a", "b"]}, "size_px": [3, 2], "hold_s": 0.5, "files": {"temperature": "thermal/{stem}.npz"}, "display": {"min_C": 300, "max_C": 1100, "greyFrom_C": 0}, "range_C": [250, 1200], "quality": {"outsideFrame": [1]}}, {"camera": "ir2", "label": {"en": "IR"}, "note": "synthetic", "instants": {"t_s": [0.25, 1.25], "stem": ["a", "b"]}, "size_px": [3, 2], "hold_s": 0.5, "files": {"temperature": "thermal/{stem}.npz"}, "display": {"min_C": 300, "max_C": 1100, "greyFrom_C": 0}, "range_C": [250, 1200], "quality": {"outsideFrame": [1]}}, {"camera": "ir3", "label": {"en": "IR"}, "note": "synthetic", "instants": {"t_s": [0.25, 1.25], "stem": ["a", "b"]}, "size_px": [3, 2], "hold_s": 0.5, "files": {"temperature": "thermal/{stem}.npz"}, "display": {"min_C": 300, "max_C": 1100, "greyFrom_C": 0}, "range_C": [250, 1200], "quality": {"outsideFrame": [1]}}, {"camera": "ir4", "label": {"en": "IR"}, "note": "synthetic", "instants": {"t_s": [0.25, 1.25], "stem": ["a", "b"]}, "size_px": [3, 2], "hold_s": 0.5, "files": {"temperature": "thermal/{stem}.npz"}, "display": {"min_C": 300, "max_C": 1100, "greyFrom_C": 0}, "range_C": [250, 1200], "quality": {"outsideFrame": [1]}}], "accept": true},
+    {"name": "five thermal cameras", "path": "thermal", "value": [{"camera": "ir", "label": {"en": "IR"}, "note": "synthetic", "instants": {"t_s": [0.25, 1.25], "stem": ["a", "b"]}, "size_px": [3, 2], "hold_s": 0.5, "files": {"temperature": "thermal/{stem}.npz"}, "display": {"min_C": 300, "max_C": 1100, "greyFrom_C": 0}, "range_C": [250, 1200], "quality": {"outsideFrame": [1]}}, {"camera": "ir2", "label": {"en": "IR"}, "note": "synthetic", "instants": {"t_s": [0.25, 1.25], "stem": ["a", "b"]}, "size_px": [3, 2], "hold_s": 0.5, "files": {"temperature": "thermal/{stem}.npz"}, "display": {"min_C": 300, "max_C": 1100, "greyFrom_C": 0}, "range_C": [250, 1200], "quality": {"outsideFrame": [1]}}, {"camera": "ir3", "label": {"en": "IR"}, "note": "synthetic", "instants": {"t_s": [0.25, 1.25], "stem": ["a", "b"]}, "size_px": [3, 2], "hold_s": 0.5, "files": {"temperature": "thermal/{stem}.npz"}, "display": {"min_C": 300, "max_C": 1100, "greyFrom_C": 0}, "range_C": [250, 1200], "quality": {"outsideFrame": [1]}}, {"camera": "ir4", "label": {"en": "IR"}, "note": "synthetic", "instants": {"t_s": [0.25, 1.25], "stem": ["a", "b"]}, "size_px": [3, 2], "hold_s": 0.5, "files": {"temperature": "thermal/{stem}.npz"}, "display": {"min_C": 300, "max_C": 1100, "greyFrom_C": 0}, "range_C": [250, 1200], "quality": {"outsideFrame": [1]}}, {"camera": "ir5", "label": {"en": "IR"}, "note": "synthetic", "instants": {"t_s": [0.25, 1.25], "stem": ["a", "b"]}, "size_px": [3, 2], "hold_s": 0.5, "files": {"temperature": "thermal/{stem}.npz"}, "display": {"min_C": 300, "max_C": 1100, "greyFrom_C": 0}, "range_C": [250, 1200], "quality": {"outsideFrame": [1]}}], "accept": false},
+    {"name": "thermal.0.instants.extra", "path": "thermal.0.instants.extra", "value": 1, "accept": false},
+    {"name": "thermal.0.files.extra", "path": "thermal.0.files.extra", "value": "cam.png", "accept": false},
+    {"name": "thermal.0.quality.extra", "path": "thermal.0.quality.extra", "value": [], "accept": false},
+    {"name": "thermal.0.display.max_C", "path": "thermal.0.display.max_C", "value": "hot", "accept": false}
+  ]
+}

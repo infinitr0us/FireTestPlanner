@@ -16,9 +16,10 @@
  * board; with one it encodes limited range. Converting first gives one result.
  */
 
-import { instantAt, type EventImage, type HullProjection } from '../core/flame-analysis';
+import { instantAt, pictureTime, thermalHullInstant, thermalInstant, type EventImage, type HullProjection } from '../core/flame-analysis';
 import { mp4Colour, muxMp4, type Mp4Colour, type Mp4Sample } from '../core/mp4';
 import { I420_COLOUR, rgbaToI420 } from '../core/yuv';
+import { thermalCaption, thermalStops, thermalTicks, type ThermalPictures, type ThermalPicture } from './flame-analysis-thermal';
 import type { AnalysisScene } from '../scene/flame-analysis';
 import { coverage, coverageCaption, drawOutline, hullSquares, packTiles, placement, type PictureMode } from './flame-analysis-cameras';
 import {
@@ -46,7 +47,7 @@ export interface CompositionSource {
   onset: number;
   timeBase: string;
   times: number[];
-  cameras: { id: string; label: string; image: EventImage }[];
+  cameras: { id: string; label: string; image: EventImage; thermal?: ThermalPictures }[];
   pictureMode: PictureMode;
   /** Outlines per camera, or null when the board hides them. */
   outlines: Map<string, Float32Array[][]> | null;
@@ -68,12 +69,17 @@ export interface CompositionSource {
   plots: { specs: PlotSpec[]; bands: Band[]; moments: Moment[]; window: [number, number]; reveal?: boolean };
 }
 
+interface ComposedPicture {
+  index: number; // index on this camera's timeline
+  bitmap?: ImageBitmap;
+  thermal?: ThermalPicture;
+}
 interface Rect { x: number; y: number; w: number; h: number }
 const W = 1920, H = 1080, M = 32, TOP = 104;
 
 /** Space between pictures, and the text under each row of them (more with the hull check's coverage line). */
 const PICTURE_GAP = 12;
-const pictureCaption = (hull: boolean): number => (hull ? 68 : 46);
+const pictureCaption = (source: CompositionSource): number => (source.hull ? 68 : 46) + (source.cameras.some(c => c.thermal) ? 58 : 0);
 
 function layoutRects(layout: VideoLayout, aspects: number[], caption: number): { cameras?: Rect; scene?: Rect; plots?: Rect } {
   const left: Rect = { x: M, y: TOP, w: 1080, h: H - TOP - M };
@@ -130,29 +136,40 @@ export class Composer {
     return this.source.cameras.map((c) => { const p = placement(c.image, this.source.pictureMode); return p.width / p.height; });
   }
 
-  async draw(index: number): Promise<void> {
+  frameTime(index: number, clock: number): number {
+    return pictureTime(this.source.times[index], clock, this.source.cameras.flatMap(c => c.thermal ? [c.thermal.camera] : []));
+  }
+
+  async draw(index: number, time = this.source.times[index]): Promise<void> {
     const { ctx, k, source } = this;
-    const rects = layoutRects(this.layout, this.aspects(), pictureCaption(!!source.hull));
+    const rects = layoutRects(this.layout, this.aspects(), pictureCaption(source));
     const pictures = rects.cameras
-      ? await Promise.all(source.cameras.map((c) => source.picture(c.id, index).catch(() => null)))
+      ? await Promise.all(source.cameras.map(async (c): Promise<ComposedPicture> => {
+        if (c.thermal) {
+          const i = thermalInstant(c.thermal.camera, time);
+          return { index: i, thermal: i < 0 ? undefined : await c.thermal.get(i).catch(() => undefined) };
+        }
+        return { index, bitmap: await source.picture(c.id, index).catch(() => undefined) };
+      }))
       : [];
     try {
       if (rects.scene && source.scene) await source.scene.prepareFrame(index);
       ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
       ctx.fillStyle = k.panel;
       ctx.fillRect(0, 0, W, H);
-      this.header(index);
+      const shownTime = this.frameTime(index, time);
+      this.header(shownTime);
       if (rects.cameras) this.cameras(rects.cameras, index, pictures);
       if (rects.scene) this.scene(rects.scene, index);
-      if (rects.plots) this.plots(rects.plots, source.times[index]);
+      if (rects.plots) this.plots(rects.plots, shownTime);
     } finally {
-      for (const picture of pictures) picture?.close();
+      for (const picture of pictures) picture.bitmap?.close();
     }
   }
 
-  private header(index: number): void {
+  private header(t: number): void {
     const { ctx, k, source } = this;
-    const t = source.times[index], relative = t - source.onset;
+    const relative = t - source.onset;
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
     ctx.fillStyle = k.text;
@@ -187,10 +204,10 @@ export class Composer {
     return { x: r.x + 12, y: r.y + 40, w: r.w - 24, h: r.h - 52 };
   }
 
-  private cameras(r: Rect, index: number, pictures: (ImageBitmap | null)[]): void {
+  private cameras(r: Rect, index: number, pictures: ComposedPicture[]): void {
     const { ctx, k, source } = this;
     const inner = this.panel(r, i18n.t("Cameras"));
-    const caption = pictureCaption(!!source.hull), gap = PICTURE_GAP;
+    const caption = pictureCaption(source), gap = PICTURE_GAP;
     const aspects = this.aspects();
     // In rows of one height, as large as the panel allows (one row on the full board).
     const { height, perRow } = packTiles(aspects, inner.w, inner.h, caption, gap);
@@ -202,14 +219,16 @@ export class Composer {
         x = inner.x + (inner.w - (row.reduce((a, b) => a + b, 0) * height + gap * (row.length - 1))) / 2;
       }
       const w = aspects[n] * height;
-      const bitmap = pictures[n];
+      const picture = pictures[n], i = picture.index, thermal = camera.thermal?.camera;
+      const bitmap = picture.bitmap ?? picture.thermal?.canvas;
+      const hullIndex = thermal ? thermalHullInstant(source.times, thermal.instants.t_s[i]) : index;
       ctx.fillStyle = k.panel;
       ctx.fillRect(x, y, w, height);
       if (bitmap) {
         ctx.drawImage(bitmap, x, y, w, height);
-        const projection = source.hull?.(camera.id, index);
+        const projection = hullIndex >= 0 ? source.hull?.(camera.id, hullIndex) : null;
         if (projection?.uv.length) this.hull(projection, placement(camera.image, source.pictureMode), x, y, w, height);
-        const rings = source.outlines?.get(camera.id)?.[index];
+        const rings = source.outlines?.get(camera.id)?.[i];
         if (rings?.length) {
           const place = placement(camera.image, source.pictureMode);
           ctx.save();
@@ -221,26 +240,41 @@ export class Composer {
         ctx.fillStyle = k.text;
         ctx.font = this.font(18, 600);
         ctx.textAlign = 'center';
-        ctx.fillText(i18n.t("Picture missing"), x + w / 2, y + height / 2, w - 12);
+        ctx.fillText(thermal && i < 0 ? i18n.t("No IR picture") : i18n.t("Picture missing"), x + w / 2, y + height / 2, w - 12);
       }
       ctx.fillStyle = k.dim;
       ctx.font = this.font(16);
       ctx.textAlign = 'left';
       ctx.fillText(camera.label, x, y + height + 19, w);
-      if (source.outsideFrame[camera.id]?.includes(index)) {
+      if ((thermal?.quality?.outsideFrame ?? source.outsideFrame[camera.id])?.includes(i)) {
         ctx.fillStyle = k.warn;
         ctx.fillText(i18n.t("flame at the picture's edge"), x, y + height + 39, w);
       }
-      if (source.hull) {
+      if (source.hull && (!thermal || bitmap)) {
         let share: number | null;
-        if (source.coverage) share = source.coverage(camera.id, index);
+        if (source.coverage) share = source.coverage(camera.id, i);
         else {
-          const projection = source.hull(camera.id, index);
-          const rings = (source.coverageOutlines ?? source.outlines)?.get(camera.id)?.[index] ?? [];
+          const projection = hullIndex >= 0 ? source.hull(camera.id, hullIndex) : null;
+          const rings = (source.coverageOutlines ?? source.outlines)?.get(camera.id)?.[i] ?? [];
           share = projection ? coverage(rings, projection) : null;
         }
         ctx.fillStyle = k.dim;
         ctx.fillText(coverageCaption(share), x, y + height + 59, w);
+      }
+      if (thermal) {
+        const top = y + height + (source.hull ? 68 : 46);
+        const gradient = ctx.createLinearGradient(x, 0, x + w, 0);
+        for (const stop of thermalStops) gradient.addColorStop(stop.at, stop.colour);
+        ctx.fillStyle = gradient;
+        ctx.fillRect(x, top, w, 7);
+        ctx.font = this.font(14);
+        ctx.fillStyle = k.text;
+        thermalTicks(thermal.display).forEach((tick, n) => {
+          ctx.textAlign = n === 0 ? 'left' : n === 1 ? 'center' : 'right';
+          ctx.fillText(n === 2 ? tick + i18n.unitSpace() + '°C' : tick, x + n * w / 2, top + 24, w / 3);
+        });
+        ctx.textAlign = 'left';
+        if (picture.thermal) ctx.fillText(thermalCaption(thermal.instants.t_s[i] - source.onset, picture.thermal.peak, thermal.range_C), x, top + 46, w);
       }
       x += w + gap;
     });
@@ -500,14 +534,17 @@ export async function encodeVideo(
   });
   encoder.configure({ codec, width, height, bitrate, framerate: VIDEO_FPS, avc: { format: 'avc' }, latencyMode: 'quality' });
   try {
-    let drawn = -1;
+    let drawn = -1, lastTime = NaN;
     let planes: Uint8Array | undefined;
     for (let k = 0; k < frames.length; k++) {
       checkExportSignal(signal);
       if (failure) throw failure;
       // An instant is drawn and converted once, however many frames hold it.
-      if (frames[k] !== drawn || !planes) {
-        await composer.draw(frames[k]);
+      const time = k === frames.length - 1 ? options.to : options.from + k / VIDEO_FPS * options.speed;
+      const shownTime = composer.frameTime(frames[k], time);
+      if (frames[k] !== drawn || shownTime !== lastTime || !planes) {
+        await composer.draw(frames[k], time);
+        lastTime = shownTime;
         drawn = frames[k];
         planes = rgbaToI420(composer.pixels(), width, height, planes);
       }
@@ -537,9 +574,9 @@ export async function encodeVideo(
   return bytes;
 }
 
-export async function encodePng(composer: Composer, index: number, signal?: AbortSignal): Promise<Blob> {
+export async function encodePng(composer: Composer, index: number, signal?: AbortSignal, time?: number): Promise<Blob> {
   checkExportSignal(signal);
-  await composer.draw(index);
+  await composer.draw(index, time);
   checkExportSignal(signal);
   const blob = await new Promise<Blob>((resolve, reject) => composer.canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG'))), 'image/png'));
   checkExportSignal(signal);

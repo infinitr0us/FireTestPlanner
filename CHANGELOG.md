@@ -8,6 +8,11 @@ and a plan written by any release opens in every later one.
 ## [Unreleased]
 
 ### Added
+- **Radiometric IR cameras and radiant power on the flame analysis board.** Event
+  1.3 supports independently timed temperature pictures, calibrated-range readouts,
+  exposure-matched outlines and hulls, and a radiant-power plot in kW. Video and
+  PNG include the scale and exposure time. Python validates thermal deliveries and
+  provides `write_thermal_npz` for converters.
 - **Flame analysis folders, format 1.0** (the data side of the flame analysis board,
   [design](docs/flame-analysis-board-design.md)): a test filmed by calibrated cameras,
   with per-event pictures, flame outlines, the 3-D flame per instant and the series to
@@ -62,7 +67,7 @@ and a plan written by any release opens in every later one.
     plan's heat flux gauge that recorded it; both readers check that it names a gauge.
     The board labels each gauge with records in the 3-D view with its reading, and a
     click on it, or its toggle under the plots, plots its records on one heat flux
-    plot. The synthetic test's E1 is 1.2 with two gauges.
+    plot. The synthetic test's E1 includes two gauges.
 - **An application icon** (a fire on a test plan) for the desktop exe, its window and the
   taskbar, and for the page in a browser tab. `tools/build_app_icon.py` makes
   `python/shell/FireTestPlanner.ico` from the SVG masters in `web/src/assets/`.

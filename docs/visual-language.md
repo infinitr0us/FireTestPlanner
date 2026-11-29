@@ -24,7 +24,7 @@ the feature:
 | Instrument/measurement colors | `core/visual.ts`, consumed by plan and results |
 | Plan object colors and camera modalities | `core/plan.ts`: `TYPE_COLORS`, `MODALITY_COLORS`, `objectColor` |
 | Results quantity families and symbols | `core/fds-devices.ts`, preserving the recorded quantity |
-| Results scalar colour scale | `scene/fds-results.ts`: the shader's `ramp`, and `resultRampRgb` for anything drawn outside it (the PNG colour bar); `.fds-results__ramp` shows the same five stops |
+| Results scalar colour scale | `scene/fds-results.ts`: the shader's `ramp`, and `resultRampRgb` for anything drawn outside it (the PNG colour bar, radiometric camera tiles and their export); `.fds-results__ramp` shows the same five stops |
 | Playback controls and shortcuts | `ui/transport.ts`; speeds from `state/playhead.ts` |
 | HRR curve readout in inspector, drawing and import preview | `core/hrr.ts`: `curveSummary` |
 | Making a curve in the inspector, and its sparkline | `ui/hrr-curve-editor.ts`, with `ui/hrr-curve-model.ts` |
@@ -397,6 +397,15 @@ scale so the gauges compare: measured solid in `--plot-primary`, each further re
 the measured family's next dash, labelled per record. No gauge is plotted at first;
 plotting one while the plots are hidden shows them. The export draws each gauge's
 reading at its frame's instant.
+**Thermal pictures** use the results scalar ramp for apparent temperature, with
+the delivered limits and a Celsius scale on the tile and in the export. Below the
+lower limit a neutral grey scale retains the cold scene. A missing pixel reveals
+the tile background. The caption gives the actual exposure time and peak, and a
+pointer reads the underlying pixel in either view. The thermal outline, projected
+hull, coverage caption and edge flag follow the exposure across a hold. A shutter
+gap has a text placeholder. Radiant power has its own kW axis with the board's
+measured and estimated line styles.
+
 The flame outline over a camera picture is `--flame-outline`, stroked with a
 light even-odd fill, kept apart from the accent and every instrument colour. The hull
 check draws the 3-D flame through the camera as `--hull-check` squares, a second data

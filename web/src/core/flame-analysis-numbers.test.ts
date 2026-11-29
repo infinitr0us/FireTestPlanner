@@ -185,3 +185,19 @@ describe('estimates as the hood would record them', () => {
     expect(estimate.asHood!.peak.value).toBeGreaterThan(0);
   });
 });
+
+it('1.3 keeps a one-hertz IR estimate partial and starts the hood response again after its gap', () => {
+  const { event, series } = fixture('E1');
+  const instants = [100, 101, 102, 103, 104];
+  event.instants.t_s = instants;
+  const estimate = data(instants, [20, 100, NaN, 5, 5]);
+  series.set('hrr-from-volume', estimate);
+  const key = keyNumbers(event, series).estimates[0];
+  expect(key.coverage).toBe(0.5);
+  expect(key.heat_kJ).toBe(65);
+  expect(key.asHood?.peakRatio).toBeNull();
+  expect(key.asHood?.heatRatio).toBeNull();
+  const view = asHoodSees(estimate, 2.3, 100, true);
+  expect([...view.v]).toEqual([20, 20, NaN, 5, 5]);
+  expect(key.asHood?.heat_kJ).toBe(integrate(view, 100, 104));
+});

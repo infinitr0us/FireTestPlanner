@@ -218,7 +218,7 @@ export async function accessibility({ web, origin, send, evaluate, click, key, o
   await evaluate(`window.__a11yMessage = document.querySelector('dialog.test-data [role=status]'); window.__a11yCount = document.querySelector('#checks [role=status]'); true`);
   const { result } = await send('Runtime.evaluate', { expression: `document.querySelector('dialog.test-data input[type=file][data-source-id=logger]')` });
   await send('DOM.setFileInputFiles', { files: [resolve(web, '../fixtures/test-data/logger-export.xlsx')], objectId: result.objectId });
-  await waitFor(() => evaluate(`document.querySelector('[data-source-id=logger] .test-data__status').textContent.startsWith('Loaded')`), 'test data loaded');
+  await waitFor(() => evaluate(`document.querySelector('[data-source-id=logger] .test-data__status')?.textContent.startsWith('Loaded')`), 'test data loaded');
   check('source load status updates the persistent dialog live region', await evaluate(`window.__a11yMessage===document.querySelector('dialog.test-data [role=status]') && window.__a11yMessage.textContent.includes('Loaded')`));
   await click(`[...document.querySelectorAll('[data-source-id=logger] button')].find(b=>b.textContent==='Edit…')`);
   await scan('Test data mapping');
@@ -235,7 +235,7 @@ export async function accessibility({ web, origin, send, evaluate, click, key, o
   check('Escape closes the empty flame analysis board', await evaluate(`!document.querySelector('dialog.flame-analysis[open]')`));
   await openTab();
   await send('Page.navigate', { url: origin + '/browser-tests/flame-analysis.html' });
-  await waitFor(() => evaluate(`document.querySelectorAll('.flame-analysis__picture').length===3 && [...document.querySelectorAll('.flame-analysis__picture')].every(c=>c.width>1)`), 'flame analysis loaded', 60000);
+  await waitFor(() => evaluate(`document.querySelectorAll('.flame-analysis__picture').length===4 && [...document.querySelectorAll('.flame-analysis__picture')].every(c=>c.width>1)`), 'flame analysis loaded', 60000);
   await click(`document.querySelector('.flame-analysis__step[data-step=hrr]')`);
   await scan('Flame analysis loaded');
   await key('Escape', 'Escape', 27);

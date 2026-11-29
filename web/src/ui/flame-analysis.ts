@@ -12,7 +12,7 @@ import { FlameSequence, parseFrameData, surfaceCells, type RawFrame } from '../c
 import { flameHeightM } from '../core/correlations';
 import {
   asHoodSees, centredMean, cumulative, fillTemplate, folderOf, heskestadSeries, hoodOf, instantAt, joinPath,
-  keyNumbers, localText, parseMesh, projectHull, type HullProjection,
+  pictureTime, thermalInstant, unlistedEventCameras, keyNumbers, localText, parseMesh, projectHull, type HullProjection,
   parseAnalysisManifest, parseEventManifest, parseOutlines, parseSeriesCsv, seriesObjectProblems, STEP_IDS,
   type AnalysisManifest, type EventManifest, type EventSeries, type KeyNumbers, type Series, type StepId,
 } from '../core/flame-analysis';
@@ -27,6 +27,7 @@ import { AnalysisScene, type FlameLook, type SceneView } from '../scene/flame-an
 import { ANALYSIS_DEFAULT_SPEED, ANALYSIS_SPEEDS, Playhead } from '../state/playhead';
 import { h } from './dom';
 import { CameraTiles, drawHull, drawOutline, placement, type PictureMode } from './flame-analysis-cameras';
+import { thermalBar, thermalCaption, thermalPointer } from './flame-analysis-thermal';
 import { AnalysisPlots, readoutText, type Band, type Moment, type PlotLine, type PlotSpec } from './flame-analysis-plots';
 import {
   checkExportSignal, Composer, encodePng, encodeVideo, VIDEO_FPS, videoFrames, type VideoLayout, type VideoOptions,
@@ -391,8 +392,7 @@ export class FlameAnalysisWorkspace {
       const folder = folderOf(path);
       this.setStatus(i18n.t("Reading {p1}…", { p1: path }));
       const event = parseEventManifest(await readText(source, path), path);
-      const listed = new Set(analysis.cameras.map((c) => c.id));
-      const unknown = event.cameras.filter((c) => !listed.has(c) || !event.images[c]);
+      const unknown = unlistedEventCameras(event, analysis);
       if (unknown.length) throw new Error(i18n.t("{p1}: cameras {p2} are not in analysis.json or have no picture sizes.", { p1: path, p2: unknown.join(', ') }));
       // A record's gauge must be a heat flux gauge of the site plan (format 1.2).
       const objects = seriesObjectProblems(event, plan.objects);
@@ -412,6 +412,11 @@ export class FlameAnalysisWorkspace {
       for (const cam of event.cameras) {
         const file = joinPath(folder, fillTemplate(event.files.outlines, cam));
         outlines.set(cam, parseOutlines(await textOf(file), cam, event.instants.t_s.length, file));
+      }
+      for (const c of event.thermal ?? []) {
+        if (!c.files.outlines) continue;
+        const file = joinPath(folder, c.files.outlines);
+        outlines.set(c.camera, parseOutlines(await textOf(file), c.camera, c.instants.t_s.length, file, c.size_px));
       }
       const sequence = await this.readHull(source, event, folder, epoch);
       if (epoch !== this.epoch) return;
@@ -463,8 +468,15 @@ export class FlameAnalysisWorkspace {
     source: AnalysisSource,
   ): void {
     const numbers = keyNumbers(event, series);
-    const tiles = new CameraTiles(source, event, folder,
-      event.cameras.map((id) => ({ id, label: this.cameraLabel(id) })), outlines, (cam) => { void this.openZoom(cam); });
+    const cameras = [
+      ...event.cameras.map(id => ({ id, label: this.cameraLabel(id) })),
+      ...(event.thermal ?? []).map(c => {
+        const resolution = this.planCamera(c.camera)!.camera.resolution_px;
+        return { id: c.camera, label: localText(c.label) || this.cameraLabel(c.camera),
+          sizeMismatch: c.size_px.some((v, i) => v !== resolution[i]) };
+      }),
+    ];
+    const tiles = new CameraTiles(source, event, folder, cameras, outlines, (cam) => { void this.openZoom(cam); });
     const gauges = this.fluxGauges(event, plan);
     // Plotted gauges carry over to an event that has them; none are plotted at first.
     this.fluxShown = new Set([...this.fluxShown].filter((key) => gauges.some((g) => g.key === key)));
@@ -548,9 +560,13 @@ export class FlameAnalysisWorkspace {
       this.scene.attach(sceneHost);
     }
     // The site belongs to the folder, not to the scene: another folder brings its own.
+    const labels = new Map(analysis.cameras.map(c => [c.planCameraId,
+      cameras.find(tile => tile.id === c.id)?.label ?? this.cameraLabel(c.id)]));
     if (this.sitePlan !== plan) {
-      this.scene.setSite(plan, new Map(analysis.cameras.map((c) => [c.planCameraId, this.cameraLabel(c.id)])));
+      this.scene.setSite(plan, labels);
       this.sitePlan = plan;
+    } else {
+      this.scene.setCameraLabels(labels);
     }
     this.scene.setFlame(sequence, this.planCamera(event.cameras[0]));
     const meshTemplate = event.files.mesh;
@@ -642,7 +658,7 @@ export class FlameAnalysisWorkspace {
     const loaded = this.loaded, sequence = loaded?.sequence;
     const planCamera = this.planCamera(camera);
     if (!loaded || !sequence || !planCamera) return null;
-    const [w, h] = loaded.event.images[camera].size_px;
+    const [w, h] = loaded.tiles.image(camera).size_px;
     if (w !== planCamera.camera.resolution_px[0] || h !== planCamera.camera.resolution_px[1]) return null;
     const key = `${camera}/${index}`;
     const cached = this.hullCache.get(key);
@@ -850,7 +866,7 @@ export class FlameAnalysisWorkspace {
           p2: s.basis === 'convective' ? i18n.t("convective") : s.basis === 'total' ? i18n.t("total") : i18n.t("basis not stated") });
         let data = series.get(s.id)!;
         if (estimated && this.plotOptions.hoodResponse && tau) {
-          data = asHoodSees(data, tau, event.instants.t_s[0]);
+          data = asHoodSees(data, tau, event.instants.t_s[0], event.version === '1.3.0');
           base.label = i18n.t("{p1}, as the hood sees it", { p1: base.label });
         }
         if (this.plotOptions.heat) data = cumulative(data, event.instants.t_s[0], event.instants.t_s.at(-1)!);
@@ -888,8 +904,13 @@ export class FlameAnalysisWorkspace {
       }
       plots.push({ id: 'height', title: localText(height.label), unit: units.height[1], scale: units.height[0], lines });
     }
-    // Heat flux, of the gauges switched on: one plot on one scale, so gauges compare;
-    // records of one gauge (two sensors on one mount) take successive dashes.
+    const radiant = event.series.filter(s => s.quantity === 'radiantPower');
+    if (radiant.length) {
+      let measured = 0, estimated = 0;
+      plots.push({ id: 'radiantPower', title: i18n.t("Radiant power"), unit: 'kW',
+        lines: radiant.map(s => s.role === 'estimated' ? line(s.id, 'estimated', estimated++) : line(s.id, 'measured', measured++)) });
+    }
+    // Linked records share the scale of the gauges switched on.
     const flux = gauges.filter((g) => this.fluxShown.has(g.key)).flatMap((g) => g.series);
     if (flux.length) {
       let nMeasured = 0, nEstimated = 0;
@@ -914,6 +935,12 @@ export class FlameAnalysisWorkspace {
     };
     toBands(event.quality?.noHull, 'noHull');
     toBands(Object.values(event.quality?.outsideFrame ?? {}).flat(), 'outsideFrame');
+    for (const c of event.thermal ?? []) {
+      for (const i of c.quality?.outsideFrame ?? []) {
+        const from = c.instants.t_s[i];
+        bands.push({ from, to: Math.min(from + c.hold_s, c.instants.t_s[i + 1] ?? Infinity), kind: 'outsideFrame' });
+      }
+    }
     const moments = (event.keyMoments ?? []).map((m) => ({ t: m.t_s, label: localText(m.label) }));
     const window: [number, number] = [times[0], times[times.length - 1]];
     const reveal = this.plotOptions.reveal;
@@ -1032,7 +1059,7 @@ export class FlameAnalysisWorkspace {
       onset: event.onset_s,
       timeBase: analysis.timeBase.label,
       times: event.instants.t_s,
-      cameras: event.cameras.map((id) => ({ id, label: this.cameraLabel(id), image: event.images[id] })),
+      cameras: tiles.cameras.map(c => ({ ...c, image: tiles.image(c.id), thermal: tiles.thermal.get(c.id) })),
       pictureMode: tiles.pictureMode,
       outlines: tiles.outlinesOn ? loaded.outlines : null,
       coverageOutlines: loaded.outlines,
@@ -1067,8 +1094,8 @@ export class FlameAnalysisWorkspace {
   async exportPng(width: 1920 | 1280 = 1920, layout: VideoLayout = this.plotsShown ? 'board' : 'cameras'): Promise<Blob> {
     const composer = this.composer(layout, width);
     if (!composer || this.index < 0) throw new Error(i18n.t("No event is open."));
-    const index = this.index;
-    return this.runExport((signal) => encodePng(composer, index, signal));
+    const index = this.index, time = this.playhead.time_s;
+    return this.runExport((signal) => encodePng(composer, index, signal, time));
   }
 
   /** One owner for every asynchronous composition, including direct host calls. */
@@ -1305,16 +1332,17 @@ export class FlameAnalysisWorkspace {
     if (index !== this.index) {
       this.index = index;
       this.scene?.setFrame(loaded.sequence ? index : -1);
-      loaded.tiles.show(index);
+      loaded.tiles.show(index, t);
       if (this.playhead.playing) loaded.tiles.prefetch(Array.from({ length: PREFETCH }, (_, k) => index + k + 1));
       this.slider.value = String(index);
-    }
-    loaded.plots.setTime(times[index]);
+    } else if (event.thermal?.length) loaded.tiles.showThermal(t);
+    const shownTime = pictureTime(times[index], t, event.thermal);
+    loaded.plots.setTime(shownTime);
     this.showGauges();
-    const relative = times[index] - event.onset_s;
+    const relative = shownTime - event.onset_s;
     const base = this.analysis?.timeBase.label ?? '';
     const text = i18n.t("t = {p1} s from the onset ({p2} {p3} s)", {
-      p1: `${relative > 0 ? '+' : ''}${i18n.formatNumber(relative, 1)}`, p2: base, p3: i18n.formatNumber(times[index], 2),
+      p1: `${relative > 0 ? '+' : ''}${i18n.formatNumber(relative, 1)}`, p2: base, p3: i18n.formatNumber(shownTime, 2),
     });
     this.readout.textContent = text;
     this.stamp.textContent = i18n.t("{p1} · instant {p2}/{p3}", { p1: `${relative > 0 ? '+' : ''}${i18n.formatNumber(relative, 1)} s`, p2: index + 1, p3: times.length });
@@ -1394,11 +1422,13 @@ export class FlameAnalysisWorkspace {
     const { event, folder } = loaded;
     this.zoomFocus = this.body.querySelector<HTMLElement>(`.flame-analysis__tile-open[data-camera="${cam}"]`) ?? undefined;
     const index = this.index;
-    const canvas = h('canvas', { class: 'flame-analysis__zoom-picture', width: 0, height: 0, role: 'img', 'aria-label': this.cameraLabel(cam) });
+    const thermal = loaded.tiles?.thermal?.get(cam);
+    const label = localText(thermal?.camera.label) || this.cameraLabel(cam);
+    const canvas = h('canvas', { class: 'flame-analysis__zoom-picture', width: 0, height: 0, role: 'img', 'aria-label': label });
     const close = h('button', { type: 'button', class: 'btn', onclick: () => this.closeZoom() }, [i18n.t("Close")]);
     const note = h('p', { class: 'flame-analysis__note', role: 'status' }, [i18n.t("Reading the full-resolution picture…")]);
-    this.zoom = h('div', { class: 'flame-analysis__zoom', role: 'dialog', 'aria-modal': 'true', 'aria-label': this.cameraLabel(cam) }, [
-      h('div', { class: 'flame-analysis__drawer-bar' }, [h('h2', {}, [this.cameraLabel(cam)]), this.readout.cloneNode(true), close]),
+    this.zoom = h('div', { class: 'flame-analysis__zoom', role: 'dialog', 'aria-modal': 'true', 'aria-label': label }, [
+      h('div', { class: 'flame-analysis__drawer-bar' }, [h('h2', {}, [label]), this.readout.cloneNode(true), close]),
       note, canvas,
     ]);
     this.dialog.append(this.zoom);
@@ -1406,6 +1436,25 @@ export class FlameAnalysisWorkspace {
     this.zoomRestore = this.holdBoard(this.zoom);
     close.focus();
     try {
+      if (thermal) {
+        const c = thermal.camera, i = thermalInstant(c, this.playhead.time_s);
+        if (i < 0) { note.textContent = i18n.t("No IR picture"); return; }
+        const frame = await thermal.get(i);
+        if (!this.zoom?.contains(canvas)) return;
+        [canvas.width, canvas.height] = c.size_px;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(frame.canvas, 0, 0);
+        const place = placement(loaded.tiles.image(cam), 'whole');
+        const hullIndex = loaded.tiles.hullIndex(cam, i);
+        const projection = this.hullCheck && hullIndex >= 0 ? this.hullProjection(cam, hullIndex) : null;
+        if (projection) drawHull(ctx, projection, place);
+        if (this.outlinesShown) drawOutline(ctx, loaded.outlines.get(cam)?.[i] ?? [], place);
+        note.textContent = [thermalCaption(c.instants.t_s[i] - event.onset_s, frame.peak, c.range_C), localText(c.note)].filter(Boolean).join(' · ');
+        const readout = h('span', { class: 'flame-analysis__zoom-readout' });
+        this.zoom.append(thermalBar(c), readout);
+        thermalPointer(canvas, readout, () => frame, c.range_C);
+        return;
+      }
       const template = event.files.frame ?? event.files.display;
       const blob = await source.blob(joinPath(folder, fillTemplate(template, cam, event.instants.stem[index])));
       const bitmap = await createImageBitmap(blob);

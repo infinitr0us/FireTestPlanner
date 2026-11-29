@@ -524,6 +524,41 @@ records with their gauges in the 3-D view, which needed event format 1.2.
   each size; PNG entries in the `.ico`), the exe, with a plainer master below 32 px.
   pywebview's window takes the exe's icon.
 
+### IR camera and radiant power (event 1.3)
+
+A radiometric camera sees the same event on its own exposure clock. It follows
+the RGB cameras in the row and shares their outline, hull check and full-size
+dialog. The site plan supplies its pose, intrinsics and camera identity. The tile
+and scene use its event label when supplied. An RGB close-up selection preserves
+the IR camera’s full field of view.
+
+- The board decodes the delivered decikelvin array and colours valid pixels with
+  the results scalar ramp over the delivered Celsius limits. Cooler pixels form
+  a neutral grey image of the surroundings with a square-root stretch for cold detail. The bar labels the scale. Pointing
+  at the picture reads a pixel in °C or identifies a missing or extrapolated
+  reading. The caption gives the exposure time from onset and the hottest valid
+  pixel, including any range qualification. The full-size view also shows the note.
+- The picture expires at the earlier of the next exposure and its hold limit.
+  During a shutter closure the board clears the picture, outline, coverage and
+  readout together. Three decoded pictures per IR camera cover the current
+  exposure and adjacent requests. The full-size view and export share these
+  immutable pictures.
+- The outline and edge flag follow the exposure. Its hull comes from the nearest
+  RGB instant within half the median event interval. A singleton must coincide
+  with the exposure. The existing projection and coverage mask use the plan
+  camera’s full-resolution coordinates. The plots shade flagged IR exposures
+  over their actual hold intervals.
+- Delivered radiant power has a separate kW axis and the existing measured and
+  estimated dash families. It shares the plot cursor, progressive reveal and key
+  moments. A slower IR estimate of heat release uses the ordinary HRR cards and
+  plot. An empty sample reduces its coverage and breaks the event 1.3 hood-response
+  curve until the next recorded value.
+- Camera compositions in PNG and video wait for the exposure, then draw its scale,
+  caption and selected overlays. Video also updates when an IR exposure changes or
+  expires between RGB instants. Compositions with plots include radiant power.
+  The synthetic E1 contains a portrait MWIR view, a shutter closure and one hot
+  region reaching its top edge. E2 still exercises event 1.0.
+
 ## 10. Conventions this will touch
 
 - Shared sources it reuses: `ui/transport.ts` and `state/playhead.ts` (speeds),

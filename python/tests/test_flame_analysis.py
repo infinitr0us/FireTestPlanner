@@ -165,7 +165,7 @@ def test_fewer_cameras_give_a_larger_hull_for_a_similar_flame():
 def test_format_1_1_meshes_and_the_hood_response_time():
     analysis = FlameAnalysis.load(str(FIXTURE))
     e1, e2 = analysis.event("E1"), analysis.event("E2")
-    assert (e1.data["version"], e2.data["version"]) == ("1.2.0", "1.0.0")
+    assert (e1.data["version"], e2.data["version"]) == ("1.3.0", "1.0.0")
     hood = next(s for s in e1.series if s.id == "hood")
     assert hood.responseTime_s == pytest.approx(2.3)
     i = e1.stems.index("t_0101.50")
@@ -209,6 +209,21 @@ def test_synthetic_heat_flux_gauges_and_records():
     assert t[np.isnan(far)].tolist() == [101]
     assert near.max() > near2.max() > np.nanmax(far) > 0
     assert all(s.quantity != "heatFlux" and s.object is None for s in analysis.event("E2").series)
+
+
+def test_ir_fixture_radiant_power_and_edge_flag():
+    analysis = FlameAnalysis.load(str(FIXTURE))
+    event = analysis.event("E1")
+    thermal = event.data["thermal"][0]
+    assert thermal["camera"] == "ir" and analysis.site_plan().cameras["ir"].resolution == (240, 320)
+    times = thermal["instants"]["t_s"]
+    assert times == [99.5, 100, 100.5, 101, 102, 102.5, 103] and thermal["hold_s"] == 0.5
+    outlines = event.outlines("ir")
+    edge = [i for i, rings in enumerate(outlines) if any(np.any(r[:, 1] == 0) for r in rings)]
+    assert edge == thermal["quality"]["outsideFrame"] == [3]
+    t, power = event.read_series("radiant")
+    assert np.isnan(power[t == 101.5]).all() and power[t == 101].item() > 0
+    assert "thermal" not in analysis.event("E2").data
 
 
 def test_mesh_files_round_trip_and_refuse_a_wrong_size(tmp_path):
@@ -306,7 +321,7 @@ def test_the_analysis_schema_refuses_an_unknown_step(copy):
 
 
 def test_the_schemas_are_mirrored_in_the_package_byte_for_byte():
-    for name in ("flame-analysis-1.0.0", "flame-event-1.0.0", "flame-event-1.1.0", "flame-event-1.2.0", "flame-outlines-1.0.0"):
+    for name in ("flame-analysis-1.0.0", "flame-event-1.0.0", "flame-event-1.1.0", "flame-event-1.2.0", "flame-event-1.3.0", "flame-outlines-1.0.0"):
         normative = (ROOT / "schema" / (name + ".schema.json")).read_bytes()
         shipped = (ROOT / "python/fireplan/schemas" / (name + ".schema.json")).read_bytes()
         assert normative == shipped, name

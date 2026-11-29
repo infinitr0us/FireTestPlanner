@@ -153,6 +153,33 @@
       "recording": null
     },
     {
+      "id": "ir",
+      "type": "camera",
+      "name": "IR",
+      "transform": {
+        "position_m": [-2.6, 0.7, 1.3],
+        "rotation_quat": [0.376288, -0.490995, -0.623627, 0.477934],
+        "aimTarget_m": [0, 0, 0.65]
+      },
+      "camera": {
+        "modality": "MWIR",
+        "presetId": null,
+        "resolution_px": [240, 320],
+        "sensor_mm": [0.24, 0.32],
+        "focalLength_mm": 0.31,
+        "principalPoint_px": [119.5, 117.5],
+        "distortion": null,
+        "intrinsicsSource": "calibrated",
+        "spectralBand_um": null,
+        "framerate_hz": 2
+      },
+      "mount": {
+        "type": "tripod",
+        "height_m": 1.3
+      },
+      "recording": null
+    },
+    {
       "id": "gauge-near",
       "type": "heatFluxSensor",
       "name": "Near gauge (synthetic)",

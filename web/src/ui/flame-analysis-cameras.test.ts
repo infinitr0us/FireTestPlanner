@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CameraTiles, packTiles, placement } from './flame-analysis-cameras';
 import { deferred, fakeDocument, settle } from './flame-analysis-test-support';
-import type { EventManifest } from '../core/flame-analysis';
+import { thermalColour, temperatureText, thermalCaption } from './flame-analysis-thermal';
+import { resultRampRgb } from '../scene/fds-results';
+import { setLanguage } from './i18n';
+import { pictureTime, thermalInstant, thermalHullInstant, type ThermalCamera, type EventManifest } from '../core/flame-analysis';
 
 afterEach(() => vi.unstubAllGlobals());
 function tiles() {
@@ -207,5 +210,48 @@ describe('pictures in rows of one height (the board without its plots)', () => {
     const one = packTiles([1.5], 600, 300, 20, 6);
     expect([one.perRow, one.height, one.width]).toEqual([1, 280, 420]);
     expect(packTiles([], 600, 300, 20, 6).height).toBe(0);
+  });
+});
+
+describe('thermal clock, colours and readouts', () => {
+  it('replaces exposures on their own clock and expires them at hold_s', () => {
+    const camera = { hold_s: 0.5, instants: { t_s: [0.02, 0.42, 1.6] } } as ThermalCamera;
+    expect([0, 0.02, 0.4, 0.42, 0.919, 0.92, 1.599, 1.6, 2.1].map(t => thermalInstant(camera, t)))
+      .toEqual([-1, 0, 0, 1, 1, -1, -1, 2, -1]);
+    expect(thermalInstant({ ...camera, hold_s: 0.2, instants: { t_s: [0.1], stem: ['a'] } }, 0.3)).toBe(-1);
+    const times = [0, 0.1, 0.2, 0.3, 0.4, 0.5];
+    expect(pictureTime(0.4, 0.445, [camera])).toBe(0.42);
+    expect(pictureTime(0.9, 0.93, [camera])).toBeCloseTo(0.92);
+    const shown = thermalInstant(camera, 0.51);
+    expect(thermalHullInstant(times, camera.instants.t_s[shown])).toBe(4);
+    expect(thermalHullInstant(times, 0.06)).toBe(1);
+    expect(thermalHullInstant(times, 0.05)).toBe(0);
+    expect(thermalHullInstant(times, -0.05)).toBe(0);
+    expect(thermalHullInstant(times, 0.551)).toBe(-1);
+    expect(thermalHullInstant([1], 1.001)).toBe(-1);
+    expect(thermalHullInstant([0, 1, 1.1, 1.2], 0.5)).toBe(-1);
+  });
+  it('maps exact decikelvin samples onto the scalar ramp, greys or the transparent background', () => {
+    const display = { min_C: 300.05, max_C: 1100.05, greyFrom_C: 0.05 };
+    expect(thermalColour(5732, display)).toEqual([...resultRampRgb(0), 255]);
+    expect(thermalColour(9732, display)).toEqual([...resultRampRgb(0.5), 255]);
+    expect(thermalColour(13732, display)).toEqual([...resultRampRgb(1), 255]);
+    expect(thermalColour(65535, display)).toEqual([...resultRampRgb(1), 255]);
+    expect(thermalColour(2732, display)).toEqual([0, 0, 0, 255]);
+    expect(thermalColour(1, display)).toEqual([0, 0, 0, 255]);
+    expect(thermalColour(4232, display)).toEqual([180, 180, 180, 255]);
+    expect(thermalColour(4232, {min_C: 300.05, max_C: 1100.05})).toEqual([180, 180, 180, 255]);
+    expect(thermalColour(0, display)).toEqual([0, 0, 0, 0]);
+  });
+  it('checks the unrounded reading against the range and keeps the extrapolated peak in the caption', () => {
+    const range: [number, number] = [250, 1200];
+    expect([10852, 5231, 14732, 0].map(dk => temperatureText(dk, range)))
+      .toEqual(['812 °C', 'below 250 °C', 'above 1200 °C', 'no value']);
+    expect(thermalCaption(1, 15000, range)).toContain('1227 °C (above 1200 °C)');
+    setLanguage('fr');
+    try {
+      expect(thermalCaption(0.5, 0, range)).toBe('Image IR à +0,5 s · max. aucune valeur');
+      expect(temperatureText(5231, range)).toBe('sous 250 °C');
+    } finally { setLanguage('en'); }
   });
 });

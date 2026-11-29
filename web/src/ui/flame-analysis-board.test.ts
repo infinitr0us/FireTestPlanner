@@ -51,6 +51,19 @@ describe('plot and card semantics (B1-B4)', () => {
     }
     expect(keyNumbers(event, series).estimates[0].heat_kJ).toBeCloseTo(204.3165, 6);
   });
+  it('shows partial coverage on a gapped 1 Hz IR card and breaks its hood-response line', () => {
+    const { w, event, series } = workspace();
+    const s = event.series.find(s => s.id === 'hrr-from-volume')!;
+    s.label = 'IR estimate';
+    series.set(s.id, { t: Float64Array.of(99, 100, 101, 102, 103), v: Float64Array.of(0, 30, NaN, 15, 12) });
+    const key = keyNumbers(event, series);
+    const card = w.numbersRow(key, event);
+    expect(card.textContent).toContain('partial');
+    expect(key.estimates[0].asHood?.peakRatio).toBeNull();
+    w.plotOptions = { heat: false, hoodResponse: true };
+    const hrr = w.makePlots(event, series).plotData.specs.find((p: any) => p.id === 'hrr');
+    expect([...hrr.lines.find((l: any) => l.label === 'IR estimate, as the hood sees it').v]).toEqual([0, 0, NaN, 15, 15]);
+  });
   it('labels every HRR basis when mixed, carries notes into legends/cards, and explains no comparison', () => {
     const { w, event, series } = workspace();
     event.series.filter((s) => s.quantity === 'hrr').forEach((s) => { s.note = `delivered ${s.id}`; });
@@ -131,7 +144,7 @@ describe('board export ownership and focus (B5, B11, B12, B15, B16, B18)', () =>
     fakeEncoder();
     w.scene = { currentFrame: 0, setFrame(i: number) { this.currentFrame = i; } };
     w.composer = () => ({ async draw(i: number) { await wait.promise; w.scene.currentFrame = i; }, canvas: { width: 1280, height: 720 },
-      pixels: () => new Uint8ClampedArray(1280 * 720 * 4) });
+      frameTime: (i: number) => i, pixels: () => new Uint8ClampedArray(1280 * 720 * 4) });
     const pending = w.exportVideo({ layout: 'board', width: 1280, from: 99.5, to: 99.5, speed: 1 }, () => {}, controller.signal);
     const outcome = cancelled ? expect(pending).rejects.toMatchObject({ name: 'AbortError' }) : expect(pending).resolves.toBeInstanceOf(Blob);
     await settle(); w.index = 2; w.scene.currentFrame = 2;

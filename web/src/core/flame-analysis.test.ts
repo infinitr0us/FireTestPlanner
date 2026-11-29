@@ -23,7 +23,7 @@ describe('the synthetic flame analysis test (mirror of python/tests/test_flame_a
   it('reads the test and both events', () => {
     const analysis = parseAnalysisManifest(read('analysis.json'));
     expect(analysis.events.map((e) => e.id)).toEqual(['E1', 'E2']);
-    expect(analysis.cameras.map((c) => c.id)).toEqual(['camA', 'camB', 'camC']);
+    expect(analysis.cameras.map((c) => c.id)).toEqual(['camA', 'camB', 'camC', 'ir']);
     expect(localText(analysis.title, 'fr')).toBe('Essai synthétique d\'analyse de flamme');
     expect(localText(analysis.steps!.hrr!.text, 'en')).toMatch(/made-up coefficients/);
     const e1 = event('E1'), e2 = event('E2');
@@ -36,7 +36,7 @@ describe('the synthetic flame analysis test (mirror of python/tests/test_flame_a
   it('reads every series, outline and hull the board needs', async () => {
     for (const id of ['E1', 'E2']) {
       const e = event(id);
-      for (const s of e.series) expect(series(id, s.id).t.length).toBeGreaterThan(10);
+      for (const s of e.series) expect(series(id, s.id).t.length).toBeGreaterThan(s.quantity === 'radiantPower' ? 1 : 10);
       for (const cam of e.cameras) {
         const outlines = parseOutlines(read(joinPath(id, fillTemplate(e.files.outlines, cam))), cam, e.instants.t_s.length);
         expect(outlines).toHaveLength(36);
@@ -170,9 +170,9 @@ describe('series, outlines and numbers', () => {
 });
 
 describe('format 1.1: meshes and the hood response time (mirror of fireplan)', () => {
-  it('reads E1 at 1.2 with its 1.1 meshes and response time, and E2 at 1.0', () => {
+  it('reads E1 at 1.3 with its 1.1 meshes and response time, and E2 at 1.0', () => {
     const e1 = event('E1'), e2 = event('E2');
-    expect([e1.version, e2.version]).toEqual(['1.2.0', '1.0.0']);
+    expect([e1.version, e2.version]).toEqual(['1.3.0', '1.0.0']);
     expect(e1.series.find((s) => s.id === 'hood')!.responseTime_s).toBe(2.3);
     const i = e1.instants.t_s.indexOf(101.5);
     const mesh = parseMesh(new Uint8Array(readFileSync(new URL(joinPath('E1', fillTemplate(e1.files.mesh!, undefined, e1.instants.stem[i])), ROOT))));

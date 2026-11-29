@@ -26,6 +26,10 @@
   {
    "id": "camC",
    "planCameraId": "camC"
+  },
+  {
+   "id": "ir",
+   "planCameraId": "ir"
   }
  ],
  "steps": {
@@ -35,8 +39,8 @@
     "fr": "Caméras"
    },
    "text": {
-    "en": "Three synthetic cameras look at a pan from the front, the side and above.",
-    "fr": "Trois caméras synthétiques regardent un bac de face, de côté et d'en haut."
+    "en": "Three RGB cameras view the pan. Event 1 also has an infrared camera.",
+    "fr": "Trois caméras RVB observent le bac. Une caméra infrarouge filme aussi le premier événement."
    }
   },
   "frames": {
@@ -45,8 +49,8 @@
     "fr": "Images synchronisées"
    },
    "text": {
-    "en": "One picture per camera every 0.1 s, rendered from the synthetic flame.",
-    "fr": "Une image par caméra toutes les 0,1 s, rendue à partir de la flamme synthétique."
+    "en": "RGB pictures every 0.1 s and IR pictures every 0.5 s, rendered from the same synthetic flame.",
+    "fr": "Images RVB toutes les 0,1 s et IR toutes les 0,5 s, rendues à partir de la même flamme synthétique."
    }
   },
   "segmentation": {

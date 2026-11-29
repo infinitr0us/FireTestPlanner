@@ -1355,10 +1355,10 @@ a plan. The session and sharing APIs are documented in
 `docs/test-data-design.md` under Editor plumbing, and the editor's Test data dialog
 and instrument plots, including what each edit does to the manifest, under Editor UI.
 
-## 13. Flame analysis folders (flame analysis 1.0, events 1.0 through 1.2)
+## 13. Flame analysis folders (flame analysis 1.0, events 1.0 through 1.3)
 
 A separate format beside the plan, with its own version and schemas
-(`schema/flame-analysis-1.0.0`, `flame-event-1.0.0`, `flame-event-1.1.0`, `flame-event-1.2.0` and
+(`schema/flame-analysis-1.0.0`, `flame-event-1.0.0`, `flame-event-1.1.0`, `flame-event-1.2.0`, `flame-event-1.3.0` and
 `flame-outlines-1.0.0`, mirrored in `python/fireplan/schemas/`). It holds one processed test filmed by
 calibrated cameras, for the flame analysis board
 ([design](docs/flame-analysis-board-design.md)); `fireplan.flame_analysis` reads and
@@ -1373,12 +1373,12 @@ Each event's manifest (`format` `fireplan-flame-event`) names its cameras in dis
 order, its instants (`t_s` finite and strictly increasing, a unique file `stem` each), path
 templates, picture sizes, the hull's voxel size, its series and optional quality
 indices, key moments and notes. `analysis.json` is version `1.0.0`. An event is
-`1.0.0`, `1.1.0` or `1.2.0` and is checked against the schema of its own version, so a folder
+`1.0.0`, `1.1.0`, `1.2.0` or `1.3.0` and is checked against the schema of its own version, so a folder
 may mix them; 1.1 adds only optional fields (`files.mesh`, `series[].responseTime_s`),
 a 1.0 event carrying one is an error, and a reader shows a 1.0 event without what 1.1
 adds. Version 1.2 adds heat flux series and their optional `object` link to a site
 plan gauge. Both additions are errors in 1.0 and 1.1 events. The 1.1 fields remain
-allowed in 1.2. Every schema closes every object: an unknown field is an error, not something to
+allowed in 1.2 and 1.3. Version 1.3 adds optional thermal cameras and radiant power series. Both are errors in 1.0 through 1.2. Every schema closes every object: an unknown field is an error, not something to
 keep. JSON files are UTF-8, with an optional BOM. Invalid UTF-8 and the
 non-JSON constants `NaN`, `Infinity` and `-Infinity` are refused, as are numeric
 values outside the finite range, a whole number too large for a float included
@@ -1424,6 +1424,36 @@ pixel at integer coordinates, the convention of `Camera.project`. Rings are fill
 even-odd, so a ring inside another is a hole. A region one pixel wide has no area and
 no ring. The document's `size_px` must equal `images.<cam>.size_px`; a mismatch is
 an error, never an implicit rescaling.
+
+**Radiometric pictures** (event 1.3). Optional `thermal` lists 1 to 4 cameras in
+display order after the RGB cameras. Each closed entry has the following fields.
+
+| Field | Rule |
+|---|---|
+| `camera` | Unique thermal camera id from `analysis.json`. RGB and thermal id lists must be disjoint. The linked plan camera must exist. |
+| `label`, `note` | Optional localised text. The tile label defaults to the analysis camera label, then the plan name. The note can describe apparent temperature or emissivity. |
+| `instants` | Independent `t_s` and `stem` lists of equal, nonzero length. Times are finite and strictly increasing on the test clock. Unique stems follow the event stem grammar. |
+| `hold_s` | Positive seconds. Exposure at time *t* is shown on the half-open interval from *t* to the earlier of its successor and *t* + `hold_s`. Before the first exposure and in gaps there is no picture. |
+| `size_px` | Two positive integers, width then height of the upright temperature image. A difference from the plan camera resolution is a warning and disables its hull projection. |
+| `files.temperature` | Required relative template containing `{stem}` as its only replacement field. Each NPZ contains exactly one stored or deflated member, `temperature_dK.npy`, a uint16 array of shape (height, width). Values are tenths of a kelvin. Zero denotes a missing value. Both byte orders and NumPy storage orders are supported. |
+| `files.outlines` | Optional plain relative path to an outlines 1.0 document with this camera id, this `size_px` and one list of rings per thermal exposure. |
+| `display` | Finite `min_C < max_C` for the results scalar scale. The optional lower grey-scale limit `greyFrom_C` must be below `min_C` and defaults to `min_C - 300`. |
+| `range_C` | Optional finite, increasing pair of calibrated temperature limits in °C. Readings outside the interval are extrapolated. |
+| `quality.outsideFrame` | Optional list of distinct zero-based **thermal** instant indices where the hot region reaches the picture edge. |
+
+The Python helper `fireplan.flame_analysis.write_thermal_npz(path, kelvin)` writes a
+2-D Kelvin array, rounds to decikelvin, clips valid pixels to 1…65535 and encodes
+NaN as zero. `FlameAnalysis.check(deep=False)` checks the paths and presence of
+every listed thermal file. A deep check also validates every array and outline.
+
+| Issue code | Meaning |
+|---|---|
+| `event` | Event schema violation, including required fields, array bounds, templates or version-specific quantities |
+| `thermal-camera-missing`, `thermal-camera-is-event-camera`, `thermal-camera-duplicate` | Unknown, RGB or repeated camera id |
+| `plan-camera`, `thermal-size` | Missing calibrated plan camera, or a picture-size warning |
+| `thermal-instants`, `thermal-quality-index` | Invalid time order, unmatched stems or an out-of-bounds quality index |
+| `thermal-display`, `thermal-range` | Scale or calibrated range does not increase |
+| `thermal-file-missing`, `thermal-file`, `thermal-outlines` | Missing referenced file, invalid temperature file/path, or invalid outlines |
 
 **Hulls** use the section 11 frame format (`voxels` M x 3 float64, metres, and
 `voxel_size`) in the plan frame (`hull.frame` is `plan`). The instant's time comes from
@@ -1473,7 +1503,10 @@ quotes are errors. An empty value cell is a missing sample and breaks the line;
 an empty time is an error. Column names and values are trimmed. `quantity` fixes
 the unit: `hrr` kW, `volume` m3, `area` m2, `height` m, and (event 1.2) `heatFlux`
 exactly `kW/m2`. `role` is `measured`, `reconstructed` or `estimated`; heat flux
-permits only `measured` or `estimated`.
+permits only `measured` or `estimated`. In event 1.3, `radiantPower` is in exactly
+`kW` and permits the same two roles. The fields `basis`, `responseTime_s` and
+`object` are errors on radiant power. IR-derived heat release estimates use the
+ordinary `hrr` descriptor and can have their own sample times and empty CSV cells.
 `basis` (`convective` or `total`) is for heat release rate only. Volume and area may
 not be negative. Heat flux may be negative, for example a gauge's zero drift.
 `responseTime_s` (event 1.1, a positive number of seconds) is the
@@ -1486,7 +1519,9 @@ release rates, the first is the hood: the key numbers, the response time and the
 Heskestad height refer to it, and a response time on a later one is not used. The
 response at an event is worked out from the unbroken run of an estimate's samples
 that reaches the event's first instant: what lies before a missing sample is not
-carried across it.
+carried across it. In event 1.3 a missing value within the event also breaks the
+displayed hood response. It restarts from the next recorded value. Comparisons
+still require the existing coverage and basis checks.
 
 **Series objects** (event 1.2). A heat flux series may carry `object`, the id of
 the object that recorded it in the site plan named by `analysis.json`'s `sitePlan`.
@@ -1509,7 +1544,7 @@ codes `series-object-missing` and `series-object-type`, respectively.
 schemas, unknown or duplicate ids, cameras missing from the site plan, instants out of
 order, quality indices out of range, close-ups outside the picture, unreadable or
 out-of-order series, and missing files (meshes counted, with the first missing one
-named); `deep` also opens every outline, hull and mesh. The
+named); `deep` also opens every outline, hull, mesh and radiometric picture. The
 synthetic test in `fixtures/flame-analysis/` is built by
 `tools/build_synthetic_flame_event.py` and regenerates exactly: the same bytes for its
 text files, the same pixels for its PNGs and the same arrays for its NPZ files (their

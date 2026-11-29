@@ -274,19 +274,42 @@ try {
     '!document.querySelector(".flame-analysis__export-panel") && !!document.querySelector("dialog.flame-analysis[open]")'));
   await key('Escape', 'Escape', 27);
   check('board: Escape then leaves the board', await evaluate('!document.querySelector("dialog.flame-analysis[open]")'));
+  await openTab();
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url: origin + '/browser-tests/flame-analysis.html' });
+  await waitFor(() => evaluate('document.querySelector("[data-thermal=ir] canvas")?.width === 240'), 'English IR tile at laptop size');
+  check('English thermal captions and controls fit at 1280 x 720', await evaluate(`
+    [...document.querySelectorAll('.flame-analysis__panel-bar, [data-thermal] figcaption, .flame-analysis__thermal-ticks')]
+      .every(e => e.scrollWidth <= e.clientWidth + 1) && document.querySelector('[data-thermal] canvas').getBoundingClientRect().height > 50`));
+  await screenshot('flame-analysis-en');
   phase('flame analysis board in French at 1280 x 720');
   await openTab();
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: origin + '/browser-tests/flame-analysis.html?lang=fr' });
-  await waitFor(() => evaluate('document.querySelectorAll(".flame-analysis__picture").length===3 && [...document.querySelectorAll(".flame-analysis__picture")].every(c=>c.width>1)'), 'French board', Math.max(TIMEOUT_MS, 60000));
+  await waitFor(() => evaluate('document.querySelectorAll(".flame-analysis__picture").length===4 && [...document.querySelectorAll(".flame-analysis__picture")].every(c=>c.width>1)'), 'French board', Math.max(TIMEOUT_MS, 60000));
+  const irCanvas = 'document.querySelector("[data-thermal=ir] canvas")';
+  const hoverThermal = async expression => {
+    const point = await evaluate(`(() => { const r=(${expression}).getBoundingClientRect(); return {x:r.left+r.width*0.6,y:r.top+r.height*0.5}; })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+  };
+  await waitFor(() => evaluate(irCanvas + '.width === 240 && !' + irCanvas + '.hidden'), 'IR frame drawn');
+  await hoverThermal(irCanvas);
+  check('French IR tile responds to a real pointer', await evaluate('document.querySelector(".flame-analysis__thermal-readout").textContent.includes("°C")'));
+  await click('document.querySelector("[data-camera=ir]")');
+  await waitFor(() => evaluate('document.querySelector(".flame-analysis__zoom-picture")?.width===240'), 'full-size IR');
+  await hoverThermal('document.querySelector(".flame-analysis__zoom-picture")');
+  check('French full-size IR readout and caption', await evaluate('document.querySelector(".flame-analysis__zoom-readout").textContent.includes("°C") && document.querySelector(".flame-analysis__zoom .flame-analysis__note").textContent.includes("Image IR à")'));
+  await key('Escape', 'Escape', 27);
+  check('full-size IR returns focus to its tile', await evaluate('document.activeElement.dataset.camera === "ir"'));
   const frenchBoard = await evaluate(`({
     steps: [...document.querySelectorAll('.flame-analysis__step')].map(b => b.textContent),
     plots: [...document.querySelectorAll('.flame-analysis__plot caption')].map(c => c.textContent),
-    overflow: [...document.querySelectorAll('.flame-analysis__header, .flame-analysis__steps, .flame-analysis__panel-bar, .flame-analysis__transport, .flame-analysis__number')]
-      .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className),
+    overflow: [...document.querySelectorAll('.flame-analysis__header, .flame-analysis__steps, .flame-analysis__panel-bar, .flame-analysis__transport, .flame-analysis__number, [data-thermal] figcaption, .flame-analysis__thermal-ticks')]
+      .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className || e.tagName),
     plotsFit: [...document.querySelectorAll('.flame-analysis__plot-svg')].every(s => s.getBoundingClientRect().height > 50),
     // A laptop screen shows every plot without scrolling and the playback bar on one row,
     // with four key moments (as a real delivery has), and each moment's label inside its plot.
+    plotHeights: [...document.querySelectorAll('.flame-analysis__plot')].map(p => Math.round(p.getBoundingClientRect().height)),
     chartsScroll: (c => c.scrollHeight - c.clientHeight)(document.querySelector('.flame-analysis__plots')),
     // The plot bar's toggles take a second row at this size (Draw as it plays did not
     // fit beside the others); the plots list may lose that row, and nothing else.
@@ -301,13 +324,13 @@ try {
       const b = t.getBBox(); return b.x >= 0 && b.x + b.width <= t.ownerSVGElement.getBoundingClientRect().width + 1;
     }),
   })`);
+  await screenshot('flame-analysis-fr');
   check('French board: steps and plots in French, nothing overflows at 1280 x 720: ' + JSON.stringify(frenchBoard),
     frenchBoard.steps.some(s => s.includes('Flamme 3D')) && frenchBoard.plots[0].startsWith('Taux de dégagement de chaleur, convectif')
-    && frenchBoard.overflow.length === 0 && frenchBoard.plotsFit);
+    && frenchBoard.plots.includes('Puissance rayonnée (kW)') && frenchBoard.overflow.length === 0 && frenchBoard.plotsFit);
   check('French board at 1280 x 720: every plot without scrolling but for a second row of the plot bar and the gauge toggles, the playback bar on one row, moment labels inside: '
     + JSON.stringify(frenchBoard), frenchBoard.chartsScroll <= frenchBoard.barExtra + frenchBoard.fluxRow + 1 && frenchBoard.fluxRow < 40 && frenchBoard.barExtra < 45 && frenchBoard.transportHeight < 50
     && frenchBoard.moments === 4 && frenchBoard.labelsInside);
-  await screenshot('flame-analysis-fr');
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
 
   // Exercise the built single-file editor, including its window-level key routing.
