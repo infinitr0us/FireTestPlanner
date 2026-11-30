@@ -27,8 +27,8 @@ in the pipeline that produced the data.
 | HRR estimates | Delivered as series; the board plots them and never computes them. How they are made is the team's own work: the board says only what the analysis folder says about them |
 | Hood | The reference is the hood's **convective** heat release rate |
 | Cameras and events | Two to four cameras (designed for one to eight). A selector switches between the events of a test |
-| Data preparation | In this repository: a converter turns a delivery into what the board reads |
-| Publication | Code and synthetic data on `main` (public). Deliveries, the converter for the pipeline's output and the explanatory text stay in the ignored `local/` |
+| Data preparation | Outside this repository: an internal tool turns a delivery into an analysis folder (section 4), which the board opens as it is. The format is the only interface between them |
+| Publication | Code and synthetic data on `main` (public). Deliveries and the explanatory text stay out of it; development copies sit in the ignored `local/` |
 | Test data | The first delivery (one event, four cameras) and a synthetic test with two events |
 
 ## 2. Where it lives
@@ -51,10 +51,10 @@ The repository is public, and the analysis pipeline's methods stay within the te
 until the team decides otherwise. So the board is a viewer of a documented format and
 knows nothing about how the data were made:
 
-| Public (this repository) | Internal (`local/`, never committed) |
+| Public (this repository) | Internal (never committed) |
 |---|---|
-| The board, the format (section 5), its schemas and readers | Deliveries: frames, masks, hulls, series, workbooks |
-| A synthetic test (section 8) with its own illustrative text | The converter for the pipeline's own output (`local/flame-analysis/tools/`) |
+| The board, the format (section 5), its schemas and readers | Deliveries: frames, masks, hulls, series, workbooks (development copies in the ignored `local/`) |
+| A synthetic test (section 8) with its own illustrative text | The tool that turns the pipeline's own output into analysis folders, kept outside this repository |
 | One-line generic step titles, used when a folder has no text | The explanatory text and method descriptions, held in each test's `analysis.json` |
 
 Anything an engineer reads about the method on the board comes from the analysis
@@ -70,7 +70,7 @@ else. The board needs no coefficient, threshold or recipe of the pipeline.
   test-data/           whole-test records (the hood and other sensors), for reference
   <event>/             one folder per event, as delivered, plus:
     event.json         event manifest
-    board/             written by the converter; safe to delete and rebuild
+    board/             derived from the delivery by the preparation tool
       frames/<cam>/    display copies of the frames, 960 px on the long side
       closeup/<cam>/   the region around the flame, cut from the full-resolution frames
       outlines/<cam>.json   the flame masks as outlines, every instant
