@@ -51,6 +51,33 @@ export function thermalBar(camera: ThermalCamera): HTMLElement {
   ]);
 }
 
+/** Margin of an IR close-up around the event's hot region, as a share of the picture's longer side. */
+const CLOSEUP_MARGIN = 1 / 8;
+
+/**
+ * The close-up of an IR camera, `[x, y, width, height]` in picture pixels: the region its
+ * hot-region outlines cover over the whole event, widened by an eighth of the picture's
+ * longer side so the scene just around the flame (the source, the ground) stays in view.
+ * Null without outlines, or when the close-up would be nearly the whole picture. One region
+ * for the event, so the tile does not move or rescale while the event plays.
+ */
+export function thermalCloseup(size: readonly number[], outlines: readonly (readonly Float32Array[])[] | undefined): [number, number, number, number] | null {
+  const [width, height] = size;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const rings of outlines ?? []) for (const ring of rings) for (let i = 0; i < ring.length; i += 2) {
+    x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]);
+    y0 = Math.min(y0, ring[i + 1]); y1 = Math.max(y1, ring[i + 1]);
+  }
+  if (!(x1 >= x0 && y1 >= y0)) return null;
+  const margin = Math.round(Math.max(width, height) * CLOSEUP_MARGIN);
+  // Outline vertices are pixel centres: the pixels x0..x1 span x1 - x0 + 1 columns.
+  const left = Math.max(0, Math.floor(x0) - margin), top = Math.max(0, Math.floor(y0) - margin);
+  const right = Math.min(width, Math.ceil(x1) + 1 + margin), bottom = Math.min(height, Math.ceil(y1) + 1 + margin);
+  const w = right - left, h = bottom - top;
+  if (w <= 0 || h <= 0 || w * h > 0.9 * width * height) return null;
+  return [left, top, w, h];
+}
+
 export interface ThermalPicture { canvas: HTMLCanvasElement; data: Uint16Array; peak: number }
 
 /** Small camera-local cache. A cached canvas is immutable and remains drawable while a
@@ -95,17 +122,19 @@ export class ThermalPictures {
   }
 }
 
-/** Canvas may be letterboxed by object-fit in the full-size dialog. */
+/** Canvas may be letterboxed by object-fit in the full-size dialog. `origin` is where the
+ *  canvas's first pixel sits in the picture: a close-up shows only part of it. */
 export function thermalPointer(canvas: HTMLCanvasElement, output: HTMLElement, current: () => ThermalPicture | undefined,
-  range?: ThermalCamera['range_C']): void {
+  range?: ThermalCamera['range_C'], origin: () => readonly [number, number] = () => [0, 0]): void {
   canvas.onpointermove = e => {
     const frame = current(), box = canvas.getBoundingClientRect();
     if (!frame || !box.width || !box.height) { output.textContent = ''; return; }
     const scale = Math.min(box.width / canvas.width, box.height / canvas.height);
     const x = Math.floor((e.clientX - box.left - (box.width - canvas.width * scale) / 2) / scale);
     const y = Math.floor((e.clientY - box.top - (box.height - canvas.height * scale) / 2) / scale);
+    const [ox, oy] = origin();
     output.textContent = x >= 0 && x < canvas.width && y >= 0 && y < canvas.height
-      ? temperatureText(frame.data[y * canvas.width + x], range) : '';
+      ? temperatureText(frame.data[(y + oy) * frame.canvas.width + x + ox], range) : '';
   };
   canvas.onpointerenter = canvas.onpointermove;
   canvas.onpointerleave = () => { output.textContent = ''; };

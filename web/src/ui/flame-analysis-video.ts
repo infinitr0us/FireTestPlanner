@@ -21,7 +21,7 @@ import { mp4Colour, muxMp4, type Mp4Colour, type Mp4Sample } from '../core/mp4';
 import { I420_COLOUR, rgbaToI420 } from '../core/yuv';
 import { thermalCaption, thermalStops, thermalTicks, type ThermalPictures, type ThermalPicture } from './flame-analysis-thermal';
 import type { AnalysisScene } from '../scene/flame-analysis';
-import { coverage, coverageCaption, drawOutline, hullSquares, packTiles, placement, type PictureMode } from './flame-analysis-cameras';
+import { coverage, coverageCaption, drawOutline, hullSquares, packTiles, placement, rowHeights, type PictureMode } from './flame-analysis-cameras';
 import {
   colourOf, dashOf, qualityKey, readoutDecimals, readoutText, type Band, type Moment, type PlotLine, type PlotSpec,
 } from './flame-analysis-plots';
@@ -210,29 +210,39 @@ export class Composer {
     const caption = pictureCaption(source), gap = PICTURE_GAP;
     const aspects = this.aspects();
     // In rows of one height, as large as the panel allows (one row on the full board).
-    const { height, perRow } = packTiles(aspects, inner.w, inner.h, caption, gap);
+    const { height: rowHeight, perRow } = packTiles(aspects, inner.w, inner.h, caption, gap);
+    // In one row, as on the board, an upright IR picture may stand taller than the
+    // cameras' pictures (`rowHeights`); the captions share one line under the row, and
+    // the shorter pictures sit centred above it.
+    const single = perRow >= aspects.length && source.cameras.some((c) => c.thermal);
+    const heights = single
+      ? rowHeights(aspects, source.cameras.map((c) => !!c.thermal), inner.w - gap * (aspects.length - 1), inner.h, caption, caption)
+      : aspects.map(() => rowHeight);
+    const height = single ? Math.max(...heights) : rowHeight;
     let x = 0, y = inner.y;
     source.cameras.forEach((camera, n) => {
       if (n % perRow === 0) {
         if (n) y += height + caption + gap;
         const row = aspects.slice(n, n + perRow);
-        x = inner.x + (inner.w - (row.reduce((a, b) => a + b, 0) * height + gap * (row.length - 1))) / 2;
+        x = inner.x + (inner.w - (row.reduce((a, b, j) => a + b * heights[n + j], 0) + gap * (row.length - 1))) / 2;
       }
-      const w = aspects[n] * height;
+      const w = aspects[n] * heights[n], py = y + (height - heights[n]) / 2;
       const picture = pictures[n], i = picture.index, thermal = camera.thermal?.camera;
       const bitmap = picture.bitmap ?? picture.thermal?.canvas;
       const hullIndex = thermal ? thermalHullInstant(source.times, thermal.instants.t_s[i]) : index;
+      const place = placement(camera.image, source.pictureMode);
       ctx.fillStyle = k.panel;
-      ctx.fillRect(x, y, w, height);
+      ctx.fillRect(x, py, w, heights[n]);
       if (bitmap) {
-        ctx.drawImage(bitmap, x, y, w, height);
+        // An IR picture is the whole temperature picture: draw the part the tile shows.
+        if (thermal) ctx.drawImage(bitmap, place.x, place.y, place.width, place.height, x, py, w, heights[n]);
+        else ctx.drawImage(bitmap, x, py, w, heights[n]);
         const projection = hullIndex >= 0 ? source.hull?.(camera.id, hullIndex) : null;
-        if (projection?.uv.length) this.hull(projection, placement(camera.image, source.pictureMode), x, y, w, height);
+        if (projection?.uv.length) this.hull(projection, place, x, py, w, heights[n]);
         const rings = source.outlines?.get(camera.id)?.[i];
         if (rings?.length) {
-          const place = placement(camera.image, source.pictureMode);
           ctx.save();
-          ctx.translate(x, y);
+          ctx.translate(x, py);
           drawOutline(ctx, rings, place, w / place.width, 2.5);
           ctx.restore();
         }
@@ -240,7 +250,7 @@ export class Composer {
         ctx.fillStyle = k.text;
         ctx.font = this.font(18, 600);
         ctx.textAlign = 'center';
-        ctx.fillText(thermal && i < 0 ? i18n.t("No IR picture") : i18n.t("Picture missing"), x + w / 2, y + height / 2, w - 12);
+        ctx.fillText(thermal && i < 0 ? i18n.t("No IR picture") : i18n.t("Picture missing"), x + w / 2, py + heights[n] / 2, w - 12);
       }
       ctx.fillStyle = k.dim;
       ctx.font = this.font(16);
@@ -333,9 +343,21 @@ export class Composer {
     if (!specs.length) return;
     const keys = (['noHull', 'outsideFrame'] as const).filter((kind) => bands.some((b) => b.kind === kind));
     const reserved = keys.length * 24 + (keys.length ? 8 : 0);
-    const each = (inner.h - reserved) / specs.length;
-    specs.forEach((spec, n) => this.plot({ x: inner.x, y: inner.y + n * each, w: inner.w, h: each - 8 }, spec, bands, moments,
-      window, time, n === 0, n === specs.length - 1));
+    // Each plot is as tall as its title and legend and one drawing height shared by all,
+    // so a plot with a longer legend keeps its curve. Where that would leave no plot room
+    // for a curve (legends of a dozen rows), the plots share the panel equally as before:
+    // the plots with short legends keep theirs.
+    const last = specs.length - 1;
+    const layouts = specs.map((spec) => this.legendLayout(spec, inner.w, window));
+    const around = layouts.map((l, n) => 50 + 20 * (l.rows - 1) + (n === last ? 36 : 8) + 8);
+    const drawing = (inner.h - reserved - around.reduce((a, b) => a + b, 0)) / specs.length;
+    const equal = drawing < 30;
+    let top = inner.y;
+    specs.forEach((spec, n) => {
+      const h = equal ? (inner.h - reserved) / specs.length : around[n] + drawing;
+      this.plot({ x: inner.x, y: top, w: inner.w, h: h - 8 }, spec, layouts[n], bands, moments, window, time, n === 0, n === last);
+      top += h;
+    });
     const { ctx } = this;
     keys.forEach((kind, n) => {
       const key = qualityKey(kind), y = inner.y + inner.h - reserved + 12 + n * 24;
@@ -349,8 +371,37 @@ export class Composer {
     });
   }
 
-  private plot(r: Rect, spec: PlotSpec, bands: Band[], moments: Moment[], window: [number, number], time: number,
-    first: boolean, last: boolean): void {
+  /** Where each legend entry of a plot sits (its row and its offset in the row) at
+   *  `width`, laid out once for the event: each entry as wide as its widest reading over
+   *  the event (the value held at its start included), so neither the legend nor the
+   *  curve below it moves from frame to frame. */
+  private legendLayout(spec: PlotSpec, width: number, window: [number, number]): { rows: number; at: { x: number; row: number }[] } {
+    const { ctx } = this;
+    const scale = spec.scale ?? 1;
+    const decimals = readoutDecimals(spec, window);
+    ctx.font = this.font(14);
+    const at: { x: number; row: number }[] = [];
+    let row = 0, lx = 0;
+    for (const line of spec.lines) {
+      // A missing sample (an empty cell) reads '–', measured with null below.
+      const start = valueAt(line.t, line.v, window[0]);
+      let hi = 0, lo = 0;
+      if (start !== null && Number.isFinite(start)) { hi = Math.max(hi, start); lo = Math.min(lo, start); }
+      for (let i = 0; i < line.t.length; i++) {
+        if (line.t[i] < window[0] || line.t[i] > window[1] || !Number.isFinite(line.v[i])) continue;
+        hi = Math.max(hi, line.v[i]); lo = Math.min(lo, line.v[i]);
+      }
+      const reading = Math.max(...[hi * scale, lo * scale, null].map((v) => ctx.measureText(`${line.label}  ${readoutText(v, decimals)}`).width));
+      const w = 30 + reading + 18;
+      if (lx + w > width && lx > 0) { lx = 0; row++; }
+      at.push({ x: lx, row });
+      lx += w;
+    }
+    return { rows: row + 1, at };
+  }
+
+  private plot(r: Rect, spec: PlotSpec, layout: { rows: number; at: { x: number; row: number }[] }, bands: Band[],
+    moments: Moment[], window: [number, number], time: number, first: boolean, last: boolean): boolean {
     const { ctx, k, source } = this;
     const scale = spec.scale ?? 1;
     const [t0, t1] = window;
@@ -359,24 +410,31 @@ export class Composer {
     ctx.fillStyle = k.text;
     ctx.font = this.font(16, 600);
     ctx.fillText(`${spec.title} (${spec.unit})`, r.x, r.y + 16);
-    let lx = r.x, ly = r.y + 38;
     ctx.font = this.font(14);
     const decimals = readoutDecimals(spec, window);
-    for (const line of spec.lines) {
+    // A legend never runs into the next plot: rows past this block are left out, and the
+    // title says how many entries that leaves out.
+    const lastRow = Math.max(0, Math.floor((r.h - 38 + 4) / 20));
+    const omitted = layout.at.filter((a) => a.row > lastRow).length;
+    if (omitted) {
+      ctx.textAlign = 'right';
+      ctx.fillText(i18n.t("{p1} more not shown", { p1: omitted }), r.x + r.w, r.y + 16);
+      ctx.textAlign = 'left';
+    }
+    spec.lines.forEach((line, n) => {
+      if (layout.at[n].row > lastRow) return;
       const value = valueAt(line.t, line.v, time);
       const text = `${line.label}  ${readoutText(value === null ? null : value * scale, decimals)}`;
-      const width = 30 + ctx.measureText(text).width + 18;
-      if (lx + width > r.x + r.w && lx > r.x) { lx = r.x; ly += 20; }
+      const lx = r.x + layout.at[n].x, ly = r.y + 38 + 20 * layout.at[n].row;
       this.lineStyle(line);
       ctx.beginPath(); ctx.moveTo(lx, ly - 5); ctx.lineTo(lx + 24, ly - 5); ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
       ctx.fillStyle = k.dim;
       ctx.fillText(text, lx + 30, ly);
-      lx += width;
-    }
-    const X0 = r.x + 58, X1 = r.x + r.w - 8, Y0 = ly + 12, Y1 = r.y + r.h - (last ? 36 : 8);
-    if (Y1 - Y0 < 30) return;
+    });
+    const X0 = r.x + 58, X1 = r.x + r.w - 8, Y0 = r.y + 38 + 20 * (layout.rows - 1) + 12, Y1 = r.y + r.h - (last ? 36 : 8);
+    if (Y1 - Y0 < 30) return false;
     const x = (t: number) => X0 + ((t - t0) / Math.max(t1 - t0, 1e-9)) * (X1 - X0);
     let hi = -Infinity, lo = 0;
     for (const line of spec.lines) for (let i = 0; i < line.t.length; i++) {
@@ -457,12 +515,13 @@ export class Composer {
     ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.moveTo(x(time), Y0); ctx.lineTo(x(time), Y1); ctx.stroke();
     ctx.setLineDash([]);
+    return true;
   }
 
   private lineStyle(line: PlotLine): void {
     const { ctx, k } = this;
     ctx.strokeStyle = resolve(colourOf(line), k);
-    ctx.lineWidth = line.thin ? 1 : line.role === 'measured' || line.role === 'reconstructed' ? 2.5 : 2;
+    ctx.lineWidth = line.thin ? 1 : line.role === 'measured' || line.role === 'reference' || line.role === 'reconstructed' ? 2.5 : 2;
     ctx.globalAlpha = line.thin ? 0.5 : 1;
     ctx.setLineDash(dash(dashOf(line)).map((d) => d * 1.4));
     ctx.lineJoin = 'round';

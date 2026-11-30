@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CameraTiles, packTiles, placement } from './flame-analysis-cameras';
+import { CameraTiles, packTiles, placement, rowHeights } from './flame-analysis-cameras';
 import { deferred, fakeDocument, settle } from './flame-analysis-test-support';
-import { thermalColour, temperatureText, thermalCaption } from './flame-analysis-thermal';
+import { thermalColour, temperatureText, thermalCaption, thermalCloseup } from './flame-analysis-thermal';
 import { resultRampRgb } from '../scene/fds-results';
 import { setLanguage } from './i18n';
 import { pictureTime, thermalInstant, thermalHullInstant, type ThermalCamera, type EventManifest } from '../core/flame-analysis';
@@ -210,6 +210,49 @@ describe('pictures in rows of one height (the board without its plots)', () => {
     const one = packTiles([1.5], 600, 300, 20, 6);
     expect([one.perRow, one.height, one.width]).toEqual([1, 280, 420]);
     expect(packTiles([], 600, 300, 20, 6).height).toBe(0);
+  });
+});
+
+describe('an upright IR picture in the shared row (the board with its plots)', () => {
+  // Three 3:4 camera pictures and an upright 9:16 IR picture with a longer caption.
+  const aspects = [0.75, 0.75, 0.75, 0.5625], thermal = [false, false, false, true];
+  const fits = (heights: number[], width: number): boolean => aspects.reduce((s, a, i) => s + a * heights[i], 0) <= width;
+  it('lets the IR picture stand taller where the width limits the row, up to a quarter taller than the cameras', () => {
+    const heights = rowHeights(aspects, thermal, 700, 400, 20, 70);
+    const [h, , , t] = heights;
+    expect(h).toBe(Math.floor(700 / (2.25 + 1.25 * 0.5625)));
+    expect(t).toBe(Math.floor(1.25 * (700 / (2.25 + 1.25 * 0.5625))));
+    expect(t).toBeLessThanOrEqual(400 - 70);
+    expect(fits(heights, 700)).toBe(true);
+  });
+  it('stops at the height its own caption leaves', () => {
+    const heights = rowHeights(aspects, thermal, 760, 330, 20, 70);
+    expect(heights[3]).toBe(260); // 330 - 70
+    expect(heights[0]).toBe(Math.floor((760 - 0.5625 * 260) / 2.25));
+    expect(heights[3]).toBeLessThanOrEqual(1.25 * heights[0]);
+    expect(fits(heights, 760)).toBe(true);
+  });
+  it('gives every picture the height its caption leaves when the row has width to spare', () => {
+    expect(rowHeights(aspects, thermal, 2000, 300, 20, 70)).toEqual([280, 280, 280, 230]);
+  });
+  it('is one height without an IR picture, and works for IR pictures alone', () => {
+    expect(rowHeights([0.75, 0.75], [false, false], 300, 400, 20, 70)).toEqual([200, 200]);
+    expect(rowHeights([0.5625], [true], 300, 400, 20, 70)).toEqual([330]);
+  });
+});
+
+describe('the close-up of an IR picture', () => {
+  const ring = (...points: number[]): Float32Array => new Float32Array(points);
+  it('is the event-wide hot region, widened by an eighth of the longer side and kept inside the picture', () => {
+    // 240 x 320: the margin is 40 pixels; outline vertices are pixel centres.
+    const outlines = [[], [ring(100, 100, 140, 100, 140, 200, 100, 200)], [ring(120, 150, 150, 150, 150, 230)]];
+    expect(thermalCloseup([240, 320], outlines)).toEqual([60, 60, 131, 211]);
+    expect(thermalCloseup([240, 320], [[ring(5, 290, 30, 290, 30, 315)]])).toEqual([0, 250, 71, 70]);
+  });
+  it('is none without outlines, or where it would be nearly the whole picture', () => {
+    expect(thermalCloseup([240, 320], undefined)).toBeNull();
+    expect(thermalCloseup([240, 320], [[], []])).toBeNull();
+    expect(thermalCloseup([240, 320], [[ring(30, 30, 210, 30, 210, 290)]])).toBeNull();
   });
 });
 

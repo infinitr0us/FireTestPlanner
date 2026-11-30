@@ -70,7 +70,9 @@ describe('series styles', () => {
     expect(seriesDash('measured', 1)).not.toBe(seriesDash('measured', 0));
     expect(seriesDash('simulated', 1)).not.toBe(seriesDash('simulated', 0));
     expect(seriesDash('measured', 1)).not.toBe(seriesDash('simulated', 0));
-    // Beyond the family, the last pattern repeats rather than inventing a hue.
-    expect(seriesDash('measured', 9)).toBe(seriesDash('measured', 2));
+    // Five measured patterns, all different; beyond the family, the last repeats rather
+    // than inventing a hue.
+    expect(new Set([0, 1, 2, 3, 4].map((n) => seriesDash('measured', n))).size).toBe(5);
+    expect(seriesDash('measured', 9)).toBe(seriesDash('measured', 4));
   });
 });

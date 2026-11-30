@@ -5,7 +5,7 @@ import { deferred, fakeDocument, fakeEncoder, settle } from './flame-analysis-te
 import { integrate, firstOrderResponse, joinPath, keyNumbers, localText, parseEventManifest, parseSeriesCsv } from '../core/flame-analysis';
 import { parseAndValidatePlan } from '../core/validate';
 import { saveMedia } from '../io/files';
-import { dashOf } from './flame-analysis-plots';
+import { colourOf, dashOf } from './flame-analysis-plots';
 
 vi.mock('../io/files', async (original) => ({ ...await original<typeof import('../io/files')>(), saveMedia: vi.fn(async () => 'saved') }));
 // Count the 3-D flame files that were read through to the end, so a test can wait for
@@ -44,10 +44,11 @@ describe('plot and card semantics (B1-B4)', () => {
     const built = w.makePlots(event, series);
     for (const s of event.series.filter((s) => s.quantity === 'hrr')) {
       const line = built.plotData.specs[0].lines.find((l: any) => l.label.startsWith(localText(s.label)));
-      const filtered = s.role === 'estimated' ? firstOrderResponse(series.get(s.id)!, 2.3) : series.get(s.id)!;
+      const flameSide = s.role === 'estimated' || s.role === 'reference';
+      const filtered = flameSide ? firstOrderResponse(series.get(s.id)!, 2.3) : series.get(s.id)!;
       expect(line.v.at(-1)).toBeCloseTo(integrate(filtered, 99.5, 103), 8);
       expect(line.v[line.t.indexOf(99.5)]).toBe(0);
-      if (s.role === 'estimated') expect(line.label).toContain('as the hood sees it');
+      if (flameSide) expect(line.label).toContain('as the hood sees it');
     }
     expect(keyNumbers(event, series).estimates[0].heat_kJ).toBeCloseTo(204.3165, 6);
   });
@@ -73,11 +74,12 @@ describe('plot and card semantics (B1-B4)', () => {
     expect(lines.map((l: any) => l.label)).toEqual(expect.arrayContaining([
       expect.stringContaining('(convective)'), expect.stringContaining('(total)'), expect.stringContaining('(basis not stated)'),
     ]));
-    expect(built.plots.element.querySelectorAll('th').slice(0, 3).map((e: any) => e.title)).toEqual(lines.map((l: any) => l.note));
+    expect(built.plots.element.querySelectorAll('th').slice(0, lines.length).map((e: any) => e.title)).toEqual(lines.map((l: any) => l.note));
     const cards = w.numbersRow(keyNumbers(event, series), event);
     expect(cards.textContent).toContain('Bases differ; not compared.');
     expect(cards.textContent).toContain('A basis is not stated; not compared.');
-    expect(cards.children[2].title).toContain('delivered hrr-from-volume');
+    expect(cards.children[2].title).toContain('delivered reference');
+    expect(cards.children[3].title).toContain('delivered hrr-from-volume');
     expect(cards.children[0].title).toContain('delivered');
   });
   it('shows missing heat as a dash and partial heat with its share', () => {
@@ -280,7 +282,49 @@ describe('what the plots draw', () => {
     const measured = lines.filter((l: any) => l.role === 'measured');
     expect(measured.map((l: any) => l.nth)).toEqual([0, 1]);
     expect(dashOf(measured[0])).toBe(''); expect(dashOf(measured[1])).not.toBe('');
+    const refs = lines.filter((l: any) => l.role === 'reference');
+    expect(refs.map((l: any) => l.nth)).toEqual([2]);
+    expect(dashOf(refs[0])).toBe('7 2 1.5 2');
     expect(lines.filter((l: any) => l.role === 'estimated').map((l: any) => l.nth)).toEqual([0, 1]);
+  });
+  it('orders HRR lines measured, then references, then estimates, and never draws a reference solid', () => {
+    const { w, event, series } = workspace();
+    const lines = w.makePlots(event, series).plotData.specs[0].lines;
+    expect(lines.map((l: any) => [l.role, l.label])).toEqual([
+      ['measured', 'Hood (measured)'],
+      ['reference', 'Illustrative reference (synthetic)'],
+      ['estimated', 'Estimate from flame volume'],
+      ['estimated', 'Estimate from flame surface area'],
+    ]);
+    expect(colourOf(lines[1])).toBe('var(--plot-primary)');
+    expect(dashOf(lines[1])).toBe('1.5 2.5');
+    // Without any measured HRR, a reference still starts at the second measured dash.
+    event.series = event.series.filter((s) => !(s.quantity === 'hrr' && s.role === 'measured'));
+    const noHood = w.makePlots(event, series).plotData.specs[0].lines;
+    expect(noHood[0].role).toBe('reference');
+    expect(dashOf(noHood[0])).toBe('1.5 2.5');
+  });
+  it('never gives a reference the style of a measured-family line (a reconstructed HRR, three measured records)', () => {
+    const { w, event, series } = workspace();
+    const hood = event.series.find((s) => s.id === 'hood')!;
+    // A reconstructed heat release rate is drawn in the measured family, before the references.
+    event.series.push({ ...hood, id: 'hrr-rebuilt', role: 'reconstructed', label: 'Reconstructed HRR' });
+    series.set('hrr-rebuilt', series.get('hood')!);
+    const style = (l: any): string => `${colourOf(l)} ${dashOf(l)}`;
+    let lines = w.makePlots(event, series).plotData.specs[0].lines;
+    expect(lines.map((l: any) => l.label).slice(0, 3)).toEqual(['Hood (measured)', 'Reconstructed HRR', 'Illustrative reference (synthetic)']);
+    expect(new Set(lines.map(style)).size).toBe(lines.length);
+    // Three measured records and a reference: five distinct measured-family patterns.
+    event.series.splice(1, 0, { ...hood, id: 'hood-2', label: 'Hood 2' }, { ...hood, id: 'hood-3', label: 'Hood 3' });
+    series.set('hood-2', series.get('hood')!); series.set('hood-3', series.get('hood')!);
+    lines = w.makePlots(event, series).plotData.specs[0].lines;
+    expect(new Set(lines.map(style)).size).toBe(lines.length);
+    // Five measured-family lines use up the family: the reference takes its own pattern.
+    event.series.splice(1, 0, { ...hood, id: 'hood-4', label: 'Hood 4' });
+    series.set('hood-4', series.get('hood')!);
+    lines = w.makePlots(event, series).plotData.specs[0].lines;
+    const reference = lines.find((l: any) => l.role === 'reference');
+    expect(lines.filter((l: any) => l !== reference && colourOf(l) === colourOf(reference)).map(dashOf)).not.toContain(dashOf(reference));
   });
   it('shows the Heskestad note only with its line', () => {
     const { w, event, series } = workspace();
@@ -351,5 +395,20 @@ describe('what an estimate card claims', () => {
     const volume = card(w.numbersRow(keyNumbers(event, series), event), 'Estimate from flame volume');
     expect(volume.textContent).toBe('Estimate from flame volume111 kWheat 0.204 MJ · Bases differ; not compared.');
     expect(volume.title).not.toContain('reads lower');
+  });
+  it('places reference cards between the hood and the estimates, with reference tooltips', () => {
+    const { w, event, series } = workspace();
+    const row = w.numbersRow(keyNumbers(event, series), event);
+    expect(row.children.map((c: any) => c.children[0].textContent)).toEqual([
+      'Hood peak', 'Heat released, hood', 'Illustrative reference (synthetic)',
+      'Estimate from flame volume', 'Estimate from flame surface area', 'Largest flame', 'Tallest flame',
+    ]);
+    const ref = row.children[2];
+    expect(ref.textContent).toBe('Illustrative reference (synthetic)199 kWheat 0.398 MJas the hood sees it: peak −1 %, heat −5 %');
+    expect(ref.title).toContain('Peak and heat released of this reference.');
+    expect(ref.title).toContain('compare the reference as the hood would record it');
+    delete event.series.find((s) => s.id === 'hood')!.responseTime_s;
+    const rawRef = w.numbersRow(keyNumbers(event, series), event).children[2];
+    expect(rawRef.title).toContain('a higher reference there is expected');
   });
 });

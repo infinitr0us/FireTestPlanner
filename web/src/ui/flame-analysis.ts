@@ -11,10 +11,10 @@
 import { FlameSequence, parseFrameData, surfaceCells, type RawFrame } from '../core/flame';
 import { flameHeightM } from '../core/correlations';
 import {
-  asHoodSees, centredMean, cumulative, fillTemplate, folderOf, heskestadSeries, hoodOf, instantAt, joinPath,
+  asHoodSees, centredMean, cumulative, eventVersionAtLeast, fillTemplate, folderOf, heskestadSeries, hoodOf, instantAt, joinPath,
   pictureTime, thermalInstant, unlistedEventCameras, keyNumbers, localText, parseMesh, projectHull, type HullProjection,
   parseAnalysisManifest, parseEventManifest, parseOutlines, parseSeriesCsv, seriesObjectProblems, STEP_IDS,
-  type AnalysisManifest, type EventManifest, type EventSeries, type KeyNumbers, type Series, type StepId,
+  type AnalysisManifest, type EstimateNumbers, type EventManifest, type EventSeries, type KeyNumbers, type Series, type StepId,
 } from '../core/flame-analysis';
 import { burnerDiameterM, cameras as planCameras, displayName, primaryBurner, radiativeFractionOf } from '../core/plan';
 import type { CameraObject, LengthUnit, PlanDocument } from '../core/types';
@@ -730,7 +730,9 @@ export class FlameAnalysisWorkspace {
       h('h2', {}, [i18n.t("Plots")]),
       hasHrr ? h('div', { class: 'flame-analysis__group', role: 'group', 'aria-label': i18n.t("Heat release") }, mode) : null,
       tau ? toggle(i18n.t("As the hood sees it"), 'hoodResponse',
-        i18n.t("The estimates passed through the hood's own response time ({p1} s), so their timing compares with the hood's", { p1: i18n.formatNumber(tau) })) : null,
+        event.series.some((s) => s.quantity === 'hrr' && s.role === 'reference')
+          ? i18n.t("The estimates and references passed through the hood's own response time ({p1} s), so their timing compares with the hood's", { p1: i18n.formatNumber(tau) })
+          : i18n.t("The estimates passed through the hood's own response time ({p1} s), so their timing compares with the hood's", { p1: i18n.formatNumber(tau) })) : null,
       canHeskestad ? toggle(i18n.t("Heskestad height"), 'heskestad', i18n.t("Heskestad's mean flame height from the hood record, beside the 3-D flame's top")) : null,
       toggle(i18n.t("Draw as it plays"), 'reveal', i18n.t("Each line ends at the playback time, so the plots draw as the event plays; the axes keep the whole event. The exported video draws them the same way")),
     ]);
@@ -857,16 +859,29 @@ export class FlameAnalysisWorkspace {
       const bases = new Set(hrr.map((s) => s.basis));
       const basis = bases.size === 1 && hrr[0].basis ? hrr[0].basis : null;
       const lines: PlotLine[] = [];
-      let nEstimated = 0, nMeasured = 0;
+      let nMeasured = 0, nReference = 0, nEstimated = 0;
       const tau = this.responseTime(event);
-      for (const s of [...hrr.filter((x) => x.role === 'measured'), ...hrr.filter((x) => x.role !== 'measured')]) {
-        const estimated = s.role === 'estimated';
-        const base = line(s.id, estimated ? 'estimated' : 'measured', estimated ? nEstimated++ : nMeasured++);
+      const resetOnMissing = eventVersionAtLeast(event.version, '1.3.0');
+      // Measured and reconstructed heat release rates share the measured family's
+      // patterns; references continue that family after all of them, so no two lines
+      // look alike, and are never solid.
+      const measuredFamily = hrr.filter((x) => x.role === 'measured' || x.role === 'reconstructed');
+      const ordered = [
+        ...hrr.filter((x) => x.role === 'measured'),
+        ...hrr.filter((x) => x.role === 'reconstructed'),
+        ...hrr.filter((x) => x.role === 'reference'),
+        ...hrr.filter((x) => x.role === 'estimated'),
+      ];
+      for (const s of ordered) {
+        const role: PlotLine['role'] = s.role === 'estimated' ? 'estimated' : s.role === 'reference' ? 'reference' : 'measured';
+        const nth = role === 'estimated' ? nEstimated++
+          : role === 'reference' ? Math.max(1, measuredFamily.length) + nReference++ : nMeasured++;
+        const base = line(s.id, role, nth);
         if (!basis) base.label = i18n.t("{p1} ({p2})", { p1: base.label,
           p2: s.basis === 'convective' ? i18n.t("convective") : s.basis === 'total' ? i18n.t("total") : i18n.t("basis not stated") });
         let data = series.get(s.id)!;
-        if (estimated && this.plotOptions.hoodResponse && tau) {
-          data = asHoodSees(data, tau, event.instants.t_s[0], event.version === '1.3.0');
+        if ((s.role === 'estimated' || s.role === 'reference') && this.plotOptions.hoodResponse && tau) {
+          data = asHoodSees(data, tau, event.instants.t_s[0], resetOnMissing);
           base.label = i18n.t("{p1}, as the hood sees it", { p1: base.label });
         }
         if (this.plotOptions.heat) data = cumulative(data, event.instants.t_s[0], event.instants.t_s.at(-1)!);
@@ -990,29 +1005,42 @@ export class FlameAnalysisWorkspace {
       tiles.push(tile(i18n.t("Heat released, hood"), heatText(hood), '',
         [note, i18n.t("The measured heat release rate integrated over time. {p1}.", { p1: window })].filter(Boolean).join('\n')));
     }
-    for (const estimate of numbers.estimates) {
-      const s = event.series.find((x) => x.id === estimate.id)!;
-      const comparison = estimate.comparison === 'different' ? i18n.t("Bases differ; not compared.")
-        : estimate.comparison === 'unstated' ? i18n.t("A basis is not stated; not compared.")
-        : estimate.coverage < 0.995 || (hood?.coverage ?? 0) < 0.995 ? i18n.t("Incomplete coverage; not compared.") : '';
+    const comparisonCard = (item: EstimateNumbers, isReference: boolean): HTMLElement => {
+      const s = event.series.find((x) => x.id === item.id)!;
+      const comparison = item.comparison === 'different' ? i18n.t("Bases differ; not compared.")
+        : item.comparison === 'unstated' ? i18n.t("A basis is not stated; not compared.")
+        : item.coverage < 0.995 || (hood?.coverage ?? 0) < 0.995 ? i18n.t("Incomplete coverage; not compared.") : '';
       // Like for like where the folder gives the hood's response time: a hood averages
-      // over seconds, so the raw peak of a 10 Hz estimate against it says little.
-      const seen = estimate.asHood && (estimate.asHood.peakRatio !== null || estimate.asHood.heatRatio !== null) ? estimate.asHood : null;
-      const compared = estimate.peakRatio !== null || estimate.heatRatio !== null;
+      // over seconds, so the raw peak of a flame-side series against it says little.
+      const seen = item.asHood && (item.asHood.peakRatio !== null || item.asHood.heatRatio !== null) ? item.asHood : null;
+      const compared = item.peakRatio !== null || item.heatRatio !== null;
       const how = seen
-        ? i18n.t("The percentages compare the estimate as the hood would record it (response time {p1} s: peak {p2}, heat {p3}) with the hood. A hood averages over its response time, so at a peak it reads lower than the flame.", {
-          p1: i18n.formatNumber(hood?.responseTime_s ?? 0), p2: quantity(seen.peak.value, 'kW'), p3: quantity(seen.heat_kJ / 1000, 'MJ'),
-        })
-        : compared ? i18n.t("A hood averages over its response time, so at a peak it reads lower than the flame: a higher estimate there is expected.") : '';
-      tiles.push(tile(localText(s.label),
-        seen ? quantity(estimate.peak.value, 'kW') : `${quantity(estimate.peak.value, 'kW')}${percent(estimate.peakRatio)}`,
+        ? (isReference
+          ? i18n.t("The percentages compare the reference as the hood would record it (response time {p1} s: peak {p2}, heat {p3}) with the hood. A hood averages over its response time, so at a peak it reads lower than the flame.", {
+            p1: i18n.formatNumber(hood?.responseTime_s ?? 0), p2: quantity(seen.peak.value, 'kW'), p3: quantity(seen.heat_kJ / 1000, 'MJ'),
+          })
+          : i18n.t("The percentages compare the estimate as the hood would record it (response time {p1} s: peak {p2}, heat {p3}) with the hood. A hood averages over its response time, so at a peak it reads lower than the flame.", {
+            p1: i18n.formatNumber(hood?.responseTime_s ?? 0), p2: quantity(seen.peak.value, 'kW'), p3: quantity(seen.heat_kJ / 1000, 'MJ'),
+          }))
+        : compared
+          ? (isReference
+            ? i18n.t("A hood averages over its response time, so at a peak it reads lower than the flame: a higher reference there is expected.")
+            : i18n.t("A hood averages over its response time, so at a peak it reads lower than the flame: a higher estimate there is expected."))
+          : '';
+      const about = isReference
+        ? i18n.t("Peak and heat released of this reference. Comparisons require the same stated basis and at least 99.5 % coverage on both series. {p1}.", { p1: window })
+        : i18n.t("Peak and heat released of this estimate. Comparisons require the same stated basis and at least 99.5 % coverage on both series. {p1}.", { p1: window });
+      return tile(localText(s.label),
+        seen ? quantity(item.peak.value, 'kW') : `${quantity(item.peak.value, 'kW')}${percent(item.peakRatio)}`,
         seen
           ? i18n.t("as the hood sees it: peak {p1}, heat {p2}", { p1: signed(seen.peakRatio), p2: signed(seen.heatRatio) })
-          : [i18n.t("heat {p1}{p2}", { p1: heatText(estimate), p2: percent(estimate.heatRatio) }), comparison].filter(Boolean).join(' · '),
-        [localText(s.note), i18n.t("Peak and heat released of this estimate. Comparisons require the same stated basis and at least 99.5 % coverage on both series. {p1}.", { p1: window }), how].filter(Boolean).join('\n'),
+          : [i18n.t("heat {p1}{p2}", { p1: heatText(item), p2: percent(item.heatRatio) }), comparison].filter(Boolean).join(' · '),
+        [localText(s.note), about, how].filter(Boolean).join('\n'),
         // The raw heat beside the raw peak; the line below is the comparison.
-        seen ? i18n.t("heat {p1}{p2}", { p1: heatText(estimate), p2: '' }) : ''));
-    }
+        seen ? i18n.t("heat {p1}{p2}", { p1: heatText(item), p2: '' }) : '');
+    };
+    for (const reference of numbers.references) tiles.push(comparisonCard(reference, true));
+    for (const estimate of numbers.estimates) tiles.push(comparisonCard(estimate, false));
     if (numbers.volume) {
       const [scale, unit] = units.volume;
       tiles.push(tile(i18n.t("Largest flame"), quantity(numbers.volume.peakMean.value * scale, unit),

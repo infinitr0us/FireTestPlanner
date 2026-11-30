@@ -1,5 +1,5 @@
 /**
- * Flame analysis folders (format 1.0, events 1.0 through 1.3): the manifests, their files
+ * Flame analysis folders (format 1.0, events 1.0 through 1.4): the manifests, their files
  * and the numbers the board shows. DOM-free; mirror of `python/fireplan/flame_analysis.py`,
  * and the schemas in `schema/flame-*.schema.json` are the normative definition
  * (CONVENTIONS.md section 13). The two engines are held to the same verdicts on
@@ -19,8 +19,16 @@ export const ANALYSIS_FORMAT = 'fireplan-flame-analysis';
 export const EVENT_FORMAT = 'fireplan-flame-event';
 export const OUTLINES_FORMAT = 'fireplan-flame-outlines';
 export const FORMAT_VERSION = '1.0.0';
-/** Event manifests: 1.1 adds meshes and response times; 1.2 adds heat flux and object links. */
-export const EVENT_VERSIONS = ['1.0.0', '1.1.0', '1.2.0', '1.3.0'] as const;
+/** Event manifests: 1.1 adds meshes and response times; 1.2 adds heat flux and object links;
+ *  1.3 adds thermal cameras and radiant power; 1.4 adds the reference HRR role. */
+export const EVENT_VERSIONS = ['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0'] as const;
+export type EventVersion = (typeof EVENT_VERSIONS)[number];
+
+/** True when `version` is a known event version at or above `min`. */
+export function eventVersionAtLeast(version: unknown, min: EventVersion): boolean {
+  const index = EVENT_VERSIONS.indexOf(version as EventVersion);
+  return index >= 0 && index >= EVENT_VERSIONS.indexOf(min);
+}
 
 export const STEP_IDS = ['cameras', 'frames', 'segmentation', 'reconstruction', 'size', 'hrr', 'limitations'] as const;
 export type StepId = (typeof STEP_IDS)[number];
@@ -46,7 +54,7 @@ export interface EventImage {
   display_px: Size;
   closeup?: { rect_px: [number, number, number, number]; display_px: Size };
 }
-export type SeriesRole = 'measured' | 'reconstructed' | 'estimated';
+export type SeriesRole = 'measured' | 'reconstructed' | 'estimated' | 'reference';
 export type SeriesQuantity = 'hrr' | 'volume' | 'area' | 'height' | 'heatFlux' | 'radiantPower';
 export interface EventSeries {
   id: string;
@@ -292,7 +300,10 @@ export function parseEventManifest(textValue: string, where = 'event.json'): Eve
   const data = parseJson(textValue, where);
   const p = new Problems();
   const required = ['format', 'version', 'id', 'label', 'onset_s', 'cameras', 'instants', 'files', 'images', 'hull', 'series'];
-  const v13 = isObject(data) && data.version === '1.3.0';
+  const v14 = isObject(data) && eventVersionAtLeast(data.version, '1.4.0');
+  const v13 = isObject(data) && eventVersionAtLeast(data.version, '1.3.0');
+  const v12 = isObject(data) && eventVersionAtLeast(data.version, '1.2.0');
+  const v11 = isObject(data) && eventVersionAtLeast(data.version, '1.1.0');
   if (closed(p, '', data, required, ['quality', 'keyMoments', 'notes', ...(v13 ? ['thermal'] : [])])) {
     if (data.format !== EVENT_FORMAT) p.add('format', i18n.t("must be '{p1}'", { p1: EVENT_FORMAT }));
     if (!(EVENT_VERSIONS as readonly unknown[]).includes(data.version)) p.add('version', i18n.t("must be '{p1}'", { p1: EVENT_VERSIONS.join("' or '") }));
@@ -309,8 +320,6 @@ export function parseEventManifest(textValue: string, where = 'event.json'): Eve
       if (!Array.isArray(data.thermal) || data.thermal.length < 1 || data.thermal.length > 4) p.add('thermal', i18n.t("must list 1 to 4 thermal cameras"));
       else data.thermal.forEach((c, i) => checkThermal(p, `thermal/${i}`, c));
     }
-    const v12 = v13 || data.version === '1.2.0';
-    const v11 = data.version === '1.1.0' || v12;
     if ('files' in data && closed(p, 'files', data.files, ['display', 'outlines', 'hull'], ['frame', 'closeup', ...(v11 ? ['mesh'] : [])])) {
       const files = data.files;
       for (const key of ['display', 'frame', 'closeup']) {
@@ -355,7 +364,12 @@ export function parseEventManifest(textValue: string, where = 'event.json'): Eve
         if (!closed(p, place, s, ['id', 'label', 'role', 'quantity', 'unit', 'file', 'time', 'value'], ['basis', 'note', ...(v11 ? ['responseTime_s'] : []), ...(v12 ? ['object'] : [])])) return;
         if ('id' in s) id(p, `${place}/id`, s.id);
         if ('label' in s) text(p, `${place}/label`, s.label);
-        if ('role' in s) oneOf(p, `${place}/role`, s.role, (s.quantity === 'heatFlux' || s.quantity === 'radiantPower') ? ['measured', 'estimated'] : ['measured', 'reconstructed', 'estimated']);
+        const roles = (s.quantity === 'heatFlux' || s.quantity === 'radiantPower')
+          ? ['measured', 'estimated']
+          : v14 && s.quantity === 'hrr'
+            ? ['measured', 'reconstructed', 'estimated', 'reference']
+            : ['measured', 'reconstructed', 'estimated'];
+        if ('role' in s) oneOf(p, `${place}/role`, s.role, roles);
         const quantities = Object.keys(UNITS).filter(q => (v12 || q !== 'heatFlux') && (v13 || q !== 'radiantPower')) as SeriesQuantity[];
         if ('quantity' in s) oneOf(p, `${place}/quantity`, s.quantity, quantities);
         if ('unit' in s) oneOf(p, `${place}/unit`, s.unit, quantities.map(q => UNITS[q]));
@@ -684,6 +698,7 @@ export function hoodOf(event: Pick<EventManifest, 'series'>): EventSeries | unde
 export interface KeyNumbers {
   window: [number, number];
   hood?: { id: string; peak: Peak; heat_kJ: number; coverage: number; responseTime_s?: number };
+  references: EstimateNumbers[];
   estimates: EstimateNumbers[];
   volume?: { peakMean: Peak };
   height?: { peak: Peak };
@@ -691,17 +706,17 @@ export interface KeyNumbers {
 
 /**
  * The numbers above the board, over the event's instants (first to last): the
- * measured heat release rate's peak and heat, each estimate's against it (raw, and
- * as the hood would record it when the folder gives the hood's response time), the
- * largest one-second mean flame volume and the tallest flame.
+ * measured heat release rate's peak and heat, each reference's and estimate's
+ * against it (raw, and as the hood would record it when the folder gives the hood's
+ * response time), the largest one-second mean flame volume and the tallest flame.
  */
 export function keyNumbers(event: EventManifest, series: Map<string, Series>): KeyNumbers {
   const times = event.instants.t_s;
   const window: [number, number] = [times[0], times[times.length - 1]];
-  const out: KeyNumbers = { window, estimates: [] };
+  const out: KeyNumbers = { window, references: [], estimates: [] };
   const hrr = event.series.filter((s) => s.quantity === 'hrr' && series.has(s.id));
-  const reference = hoodOf(event);
-  const measured = reference && series.has(reference.id) ? reference : undefined;
+  const hoodSeries = hoodOf(event);
+  const measured = hoodSeries && series.has(hoodSeries.id) ? hoodSeries : undefined;
   if (measured) {
     const data = series.get(measured.id)!;
     const peak = peakOf(data, ...window) ?? { value: NaN, t: NaN };
@@ -710,7 +725,8 @@ export function keyNumbers(event: EventManifest, series: Map<string, Series>): K
       ...(measured.responseTime_s ? { responseTime_s: measured.responseTime_s } : {}) };
   }
   const hood = out.hood;
-  for (const s of hrr.filter((x) => x.role === 'estimated')) {
+  const resetOnMissing = eventVersionAtLeast(event.version, '1.3.0');
+  const compare = (s: EventSeries): EstimateNumbers => {
     const data = series.get(s.id)!;
     const peak = peakOf(data, ...window) ?? { value: NaN, t: NaN };
     const heat = integrate(data, ...window, true);
@@ -720,15 +736,17 @@ export function keyNumbers(event: EventManifest, series: Map<string, Series>): K
       peakRatio: comparable && hood && hood.peak.value > 0 && Number.isFinite(p.value) ? p.value / hood.peak.value : null,
       heatRatio: comparable && hood && hood.heat_kJ > 0 ? heat_kJ / hood.heat_kJ : null,
     });
-    const estimate: EstimateNumbers = { id: s.id, peak, heat_kJ: heat.value, coverage: heat.coverage, comparison, ...against(peak, heat.value) };
+    const entry: EstimateNumbers = { id: s.id, peak, heat_kJ: heat.value, coverage: heat.coverage, comparison, ...against(peak, heat.value) };
     if (hood?.responseTime_s) {
-      const seen = asHoodSees(data, hood.responseTime_s, window[0], event.version === '1.3.0');
+      const seen = asHoodSees(data, hood.responseTime_s, window[0], resetOnMissing);
       const seenPeak = peakOf(seen, ...window) ?? { value: NaN, t: NaN };
       const seenHeat = integrate(seen, ...window);
-      estimate.asHood = { peak: seenPeak, heat_kJ: seenHeat, ...against(seenPeak, seenHeat) };
+      entry.asHood = { peak: seenPeak, heat_kJ: seenHeat, ...against(seenPeak, seenHeat) };
     }
-    out.estimates.push(estimate);
-  }
+    return entry;
+  };
+  for (const s of hrr.filter((x) => x.role === 'reference')) out.references.push(compare(s));
+  for (const s of hrr.filter((x) => x.role === 'estimated')) out.estimates.push(compare(s));
   const volume = event.series.find((s) => s.quantity === 'volume' && series.has(s.id));
   if (volume) {
     const data = series.get(volume.id)!;

@@ -11,7 +11,7 @@ import pytest
 from fireplan.flame import read_frame
 from fireplan.flame_analysis import (
     FlameAnalysis, FlameAnalysisError, _inside, _validate, ANALYSIS_FORMAT, EVENT_FORMAT,
-    fill_template, read_mesh, read_series_csv, write_mesh, write_thermal_npz,
+    event_version_at_least, fill_template, read_mesh, read_series_csv, write_mesh, write_thermal_npz,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -67,7 +67,7 @@ def test_shared_paths_in_schemas_and_runtime(folder, case):
     a["sitePlan"] = e["series"][0]["file"] = case["path"]
     operations = [lambda: _inside(str(folder), str(folder), case["path"]),
                   lambda: _validate(ANALYSIS_FORMAT, a, "analysis.json")]
-    for version in ("1.0.0", "1.1.0", "1.2.0"):
+    for version in ("1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"):
         data = copy.deepcopy(e)
         data["version"] = version
         operations.append(lambda data=data: _validate(EVENT_FORMAT, data, "event.json"))
@@ -404,3 +404,31 @@ def test_radiant_power_requires_1_3(thermal_folder, version):
         e["version"] = version
     edit(thermal_folder / "event.json", downgrade)
     assert any(i.severity == "error" and "quantity" in i.message for i in FlameAnalysis.load(thermal_folder).check())
+
+
+@pytest.mark.parametrize("version", ["1.0.0", "1.1.0", "1.2.0", "1.3.0"])
+def test_reference_role_requires_1_4(folder, version):
+    data = json.loads((CORPUS / "cases/v14_reference_hrr/event.json").read_text(encoding="utf-8"))
+    data["version"] = version
+    with pytest.raises(FlameAnalysisError, match="series/2/role"):
+        _validate(EVENT_FORMAT, data, "event.json")
+
+
+def test_1_4_reference_basis_and_earlier_features(thermal_folder):
+    data = json.loads((thermal_folder / "event.json").read_text(encoding="utf-8"))
+    data["version"] = "1.4.0"
+    data["files"]["mesh"] = "mesh/{stem}.ply"
+    data["series"][0]["responseTime_s"] = 2.0
+    data["series"].append({
+        "id": "ref", "label": "Reference", "role": "reference", "quantity": "hrr",
+        "unit": "kW", "basis": "total", "file": "series.csv", "time": "t", "value": "v",
+    })
+    _validate(EVENT_FORMAT, data, "event.json")
+    data["series"][-1]["basis"] = "convective"
+    _validate(EVENT_FORMAT, data, "event.json")
+    del data["series"][-1]["basis"]
+    _validate(EVENT_FORMAT, data, "event.json")
+    assert event_version_at_least("1.4.0", "1.3.0")
+    assert event_version_at_least("1.3.0", "1.3.0")
+    assert not event_version_at_least("1.2.0", "1.3.0")
+    assert not event_version_at_least("1.9.0", "1.0.0")

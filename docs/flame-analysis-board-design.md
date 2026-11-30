@@ -529,8 +529,17 @@ records with their gauges in the 3-D view, which needed event format 1.2.
 A radiometric camera sees the same event on its own exposure clock. It follows
 the RGB cameras in the row and shares their outline, hull check and full-size
 dialog. The site plan supplies its pose, intrinsics and camera identity. The tile
-and scene use its event label when supplied. An RGB close-up selection preserves
-the IR camera’s full field of view.
+and scene use its event label when supplied. With **Close-up** selected, the IR tile
+shows the region its hot-region outlines cover over the whole event, widened by an
+eighth of the picture’s longer side so the source and the ground beside the flame stay
+in view: one region per event, so the tile neither moves nor rescales while the event
+plays (`thermalCloseup`). **Whole picture**, an IR camera without outlines, or a
+region that would cover nearly the whole picture show the full field of view. An
+upright IR picture would make a narrow tile, so in the board’s shared camera row it
+may stand up to a quarter taller than the camera pictures where the row’s width limits
+them, taking the height its longer caption leaves (`rowHeights`); the cameras share
+the width that is left. Packed rows (plots hidden) keep one height, and the export’s
+single row applies the same rule under its common caption band.
 
 - The board decodes the delivered decikelvin array and colours valid pixels with
   the results scalar ramp over the delivered Celsius limits. Cooler pixels form
@@ -558,6 +567,29 @@ the IR camera’s full field of view.
   expires between RGB instants. Compositions with plots include radiant power.
   The synthetic E1 contains a portrait MWIR view, a shutter closure and one hot
   region reaching its top edge. E2 still exercises event 1.0.
+
+### Reference lines (event 1.4)
+
+An event may include heat release rate series with `role: "reference"`: an
+independent method treated as a reference beside the hood measurement, rather than an
+instrument record or a flame estimate. It is valid only on `hrr` in event 1.4 (never
+on heat flux, radiant power, volume, area or height, and never with `responseTime_s`),
+and it is never taken for the hood, which remains the event's first `measured` heat
+release rate.
+
+- On the heat release rate plot and its legend, lines appear in the order measured,
+  references, estimates. A reference uses the measured colour (`--plot-primary`) and
+  measured stroke width, and continues the measured dash family after the plot's
+  measured lines (so with one hood it takes the second measured pattern, `1.5 2.5`,
+  and is never solid), on screen and in video and PNG export alike.
+- **As the hood sees it** applies to references as well as estimates, with the same
+  ", as the hood sees it" label suffix; **Heat released** integrates every line.
+- Key numbers place one card per reference between the hood's heat released and the
+  estimate cards, showing raw peak, raw heat and like-for-like or raw percentages
+  against the hood, with reference-specific tooltips. The synthetic E1 is now 1.4
+  with an illustrative convective reference (raw peak 199 kW and 0.398 MJ; as the
+  hood sees it, −1 % peak and −5 % heat against the hood's 109 kW and 0.147 MJ); E2
+  stays 1.0.
 
 ## 10. Conventions this will touch
 

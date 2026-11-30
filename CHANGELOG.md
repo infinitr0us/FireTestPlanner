@@ -8,11 +8,23 @@ and a plan written by any release opens in every later one.
 ## [Unreleased]
 
 ### Added
+- **Reference heat release rate series on the flame analysis board (event 1.4).**
+  Event format 1.4 (`schema/flame-event-1.4.0.schema.json`, CONVENTIONS section 13)
+  adds the `reference` series role for heat release rate (`hrr`) only, so an
+  independent reference sits beside the hood measurement without being counted as an
+  estimate or taken for the hood. The board and its video and PNG export draw
+  references after measured lines and before estimates in `--plot-primary` with
+  measured stroke width and the next measured-family dash, apply **As the hood sees
+  it** to them, and show a reference card between the hood and the estimates. The
+  synthetic E1 is now 1.4 with an illustrative convective reference; E2 stays 1.0.
 - **Radiometric IR cameras and radiant power on the flame analysis board.** Event
   1.3 supports independently timed temperature pictures, calibrated-range readouts,
   exposure-matched outlines and hulls, and a radiant-power plot in kW. Video and
   PNG include the scale and exposure time. Python validates thermal deliveries and
-  provides `write_thermal_npz` for converters.
+  provides `write_thermal_npz` for converters. An IR tile's close-up is the event's
+  hot region with a margin, and in the camera row an upright IR picture may stand
+  up to a quarter taller than the camera pictures, so it is not drawn smaller than
+  they are.
 - **Flame analysis folders, format 1.0** (the data side of the flame analysis board,
   [design](docs/flame-analysis-board-design.md)): a test filmed by calibrated cameras,
   with per-event pictures, flame outlines, the 3-D flame per instant and the series to

@@ -12,7 +12,7 @@ import {
   fillTemplate, instantAt, joinPath, localText, thermalInstant, thermalHullInstant, type EventImage, type EventManifest, type HullProjection,
 } from '../core/flame-analysis';
 import type { AnalysisSource } from '../io/flame-analysis-source';
-import { ThermalPictures, thermalBar, thermalCaption, thermalPointer, type ThermalPicture } from './flame-analysis-thermal';
+import { ThermalPictures, thermalBar, thermalCaption, thermalCloseup, thermalPointer, type ThermalPicture } from './flame-analysis-thermal';
 import { h } from './dom';
 import * as i18n from './i18n';
 
@@ -65,6 +65,34 @@ export function packTiles(aspects: number[], width: number, height: number, capt
   return best;
 }
 
+/** How much taller than the cameras' pictures an IR picture may stand in a shared row. */
+const THERMAL_TALLEST = 1.25;
+
+/** One row across `width` (gaps and borders already taken off): the cameras' pictures
+ *  share one height, at most `height - caption`. An IR picture (`thermal`) stands upright
+ *  and its tile would be narrow, so where the row is limited by its width it may be
+ *  taller, up to the height its own longer caption leaves (`height - thermalCaption`) and
+ *  at most `THERMAL_TALLEST` times the cameras' height; the cameras take the width left.
+ *  Returns each picture's height, in order. */
+export function rowHeights(aspects: number[], thermal: boolean[], width: number, height: number,
+  caption: number, thermalCaption: number): number[] {
+  let cams = 0, ir = 0;
+  aspects.forEach((a, i) => { if (thermal[i]) ir += a; else cams += a; });
+  const camMax = Math.max(0, height - caption), irMax = Math.max(0, height - thermalCaption);
+  let h: number, t: number;
+  if (!ir) { h = t = Math.min(camMax, width / Math.max(cams, 1e-9)); }
+  else if (!cams) { h = t = Math.min(irMax, width / ir); }
+  else {
+    t = irMax;
+    h = Math.min(camMax, (width - ir * t) / cams);
+    if (t > THERMAL_TALLEST * h) {
+      h = Math.min(camMax, width / (cams + THERMAL_TALLEST * ir));
+      t = Math.min(irMax, THERMAL_TALLEST * h);
+    }
+  }
+  return aspects.map((_, i) => Math.max(0, Math.floor(thermal[i] ? t : h)));
+}
+
 interface ThermalTile {
   summary: HTMLElement;
   readout: HTMLElement;
@@ -103,6 +131,11 @@ export class CameraTiles {
   private outlinesShown = false;
   private hull: ((camera: string, index: number) => HullProjection | null) | null = null;
   private disposed = false;
+  /** Each IR camera's close-up over the event, from its outlines (`thermalCloseup`). */
+  private thermalCloseups = new Map<string, [number, number, number, number]>();
+  /** Sizes the shared row again when the board or a caption changes height. */
+  private rowObserver?: ResizeObserver;
+  private rowFrame = 0;
 
   constructor(
     private source: AnalysisSource,
@@ -113,7 +146,11 @@ export class CameraTiles {
     private onOpen: (camera: string) => void,
   ) {
     this.mode = this.hasCloseups ? 'closeup' : 'whole';
-    for (const camera of event.thermal ?? []) this.thermal.set(camera.camera, new ThermalPictures(camera, source, folder));
+    for (const camera of event.thermal ?? []) {
+      this.thermal.set(camera.camera, new ThermalPictures(camera, source, folder));
+      const rect = thermalCloseup(camera.size_px, outlines.get(camera.camera));
+      if (rect) this.thermalCloseups.set(camera.camera, rect);
+    }
     for (const camera of cameras) {
       const canvas = h('canvas', { class: 'flame-analysis__picture', role: 'img' });
       const caption = h('span', { class: 'flame-analysis__tile-name' }, [camera.label]);
@@ -143,21 +180,41 @@ export class CameraTiles {
         if (camera.sizeMismatch) details.append(h('span', { class: 'flame-analysis__tile-flag' }, [i18n.t("Picture size differs from calibration; hull unavailable")]));
         figure.dataset.thermal = camera.id;
         figure.title = localText(thermal.note);
-        thermalPointer(canvas, readout, () => controls?.frame, thermal.range_C);
+        thermalPointer(canvas, readout, () => controls?.frame, thermal.range_C, () => {
+          const place = placement(this.image(camera.id), this.mode);
+          return [place.x, place.y];
+        });
       }
-      figure.style.setProperty('--tile-aspect', String(image.size_px[0] / image.size_px[1]));
+      const shown = placement(image, this.mode);
+      figure.style.setProperty('--tile-aspect', String(thermal ? shown.width / shown.height : image.size_px[0] / image.size_px[1]));
       this.tiles.set(camera.id, { figure, canvas, caption, flag, agreement, thermal: controls, drawn: -1, drawnPath: '', dirty: true });
       this.element.append(figure);
     }
     this.element.dataset.count = String(cameras.length);
+    if (this.thermal.size && typeof ResizeObserver !== 'undefined') {
+      // On the next frame: sizing the row inside the observer's own callback would
+      // resize what it observes in the same frame (a "ResizeObserver loop" error).
+      this.rowObserver = new ResizeObserver(() => {
+        cancelAnimationFrame(this.rowFrame);
+        this.rowFrame = requestAnimationFrame(() => this.fitRow());
+      });
+      this.rowObserver.observe(this.element);
+    }
   }
 
   get pictureMode(): PictureMode { return this.mode; }
   get hasCloseups(): boolean { return this.event.cameras.every(id => this.event.images[id]?.closeup); }
 
+  /** A camera's picture sizes; an IR camera's close-up is drawn from its whole
+   *  temperature picture at full resolution (`thermalCloseup`). */
   image(id: string): EventImage {
     const camera = this.thermal.get(id)?.camera;
-    return camera ? { size_px: camera.size_px, display_px: camera.size_px } : this.event.images[id];
+    if (!camera) return this.event.images[id];
+    const rect = this.thermalCloseups.get(id);
+    return {
+      size_px: camera.size_px, display_px: camera.size_px,
+      ...(rect ? { closeup: { rect_px: rect, display_px: [rect[2], rect[3]] as [number, number] } } : {}),
+    };
   }
 
   hullIndex(id: string, pictureIndex: number): number {
@@ -170,6 +227,7 @@ export class CameraTiles {
     if (mode === this.mode) return;
     this.mode = mode;
     for (const tile of this.tiles.values()) tile.dirty = true;
+    this.fitRow();
     this.show(this.index, this.time);
   }
 
@@ -179,6 +237,7 @@ export class CameraTiles {
     this.hull = projection;
     this.shares.clear();
     for (const tile of this.tiles.values()) tile.dirty = true;
+    this.fitRow(); // the coverage line under each picture
     this.show(this.index, this.time);
   }
   get hullCheckOn(): boolean { return this.hull !== null; }
@@ -274,7 +333,7 @@ export class CameraTiles {
         tile.canvas.hidden = false;
         controls.missing.textContent = '';
         controls.frame = frame;
-        this.draw(id, i, frame.canvas, placement(this.image(id), 'whole'));
+        this.draw(id, i, frame.canvas, placement(this.image(id), this.mode));
         tile.dirty = false;
         controls.summary.textContent = thermalCaption(camera.instants.t_s[i] - this.event.onset_s, frame.peak, camera.range_C);
         tile.canvas.setAttribute('aria-label', tile.caption.textContent + ' · ' + controls.summary.textContent);
@@ -310,6 +369,7 @@ export class CameraTiles {
     if (!box) {
       el.classList.remove('flame-analysis__tiles--packed');
       for (const name of ['--tile-h', '--tiles-w']) el.style.removeProperty(name);
+      this.fitRow();
       return 0;
     }
     const aspects = this.cameras.map((c) => { const p = placement(this.image(c.id), this.mode); return p.width / p.height; });
@@ -325,6 +385,47 @@ export class CameraTiles {
     return fit.width;
   }
 
+  /** The shared row (the board with its plots): tiles share the width by their
+   *  pictures' widths, an IR picture as tall as `rowHeights` lets it stand. Packed rows
+   *  (`pack`) keep one height. */
+  private fitRow(): void {
+    if (this.disposed || !this.thermal.size) return;
+    const el = this.element;
+    const figures = this.cameras.map((c) => this.tiles.get(c.id)!.figure);
+    const clear = (): void => figures.forEach((f) => f.style.removeProperty('--tile-grow'));
+    if (el.classList.contains('flame-analysis__tiles--packed')) { clear(); return; }
+    const style = getComputedStyle(el);
+    const px = (v: string): number => parseFloat(v) || 0;
+    const gap = px(style.columnGap);
+    // Each tile: its picture's frame (1 px border all round) and the figure's gap above its caption.
+    const frame = 2, above = 3;
+    const width = el.clientWidth - px(style.paddingLeft) - px(style.paddingRight) - gap * (figures.length - 1) - frame * figures.length;
+    const height = el.clientHeight - px(style.paddingTop) - px(style.paddingBottom) - frame - above;
+    if (width <= 0 || height <= 0) { clear(); return; }
+    const aspects = this.cameras.map((c) => { const p = placement(this.image(c.id), this.mode); return p.width / p.height; });
+    const thermal = this.cameras.map((c) => this.thermal.has(c.id));
+    // Captions by their lines, not measured: a caption wraps more on a narrower tile,
+    // and sizing tiles by what they wrap to would narrow them further. A camera's
+    // caption: its name (and the coverage line); an IR camera's also has the picture's
+    // time and peak and its scale (a 5 px bar with ticks under it).
+    const first = figures[0].querySelector('figcaption');
+    const line = Math.ceil(parseFloat(first ? getComputedStyle(first).fontSize : '11') * 1.4);
+    const lines = this.hull ? 2 : 1;
+    const heights = rowHeights(aspects, thermal, width, height, line * lines, line * (lines + 2) + 5);
+    const reference = heights[thermal.indexOf(false)] || heights[0] || 1;
+    figures.forEach((f, n) => {
+      // Never narrower than its picture's shape alone would make it.
+      const grow = (aspects[n] * Math.max(heights[n], thermal[n] ? reference : 0)) / reference;
+      // Within half a percent of what it is: leave it, so a caption that wraps at the
+      // new width cannot set the row rocking.
+      const now = parseFloat(f.style.getPropertyValue('--tile-grow'));
+      if (!(Math.abs(grow - now) <= 0.005 * now)) f.style.setProperty('--tile-grow', grow.toFixed(4));
+      // The most an IR tile may take: its picture at the tallest it may stand. A layout
+      // rule that widens it for its caption (laptop screens) stays below this.
+      if (thermal[n]) f.style.setProperty('--tile-grow-max', (aspects[n] * THERMAL_TALLEST).toFixed(4));
+    });
+  }
+
   private caption(camera: TileCamera, index: number): string {
     return index < 0 ? camera.label : i18n.t("{p1} at {p2} s from the onset", {
       p1: camera.label, p2: i18n.formatNumber(this.event.instants.t_s[index] - this.event.onset_s, 1),
@@ -334,19 +435,25 @@ export class CameraTiles {
   private draw(camera: string, index: number, bitmap: ImageBitmap | HTMLCanvasElement, place: Placement): void {
     const tile = this.tiles.get(camera)!;
     const canvas = tile.canvas;
-    if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      tile.figure.style.setProperty('--tile-aspect', String(bitmap.width / bitmap.height));
+    // A camera's picture file is what the tile shows; an IR picture is the whole
+    // temperature picture, of which the tile shows `place` (its close-up or all of it).
+    const thermal = this.thermal.has(camera);
+    const width = thermal ? place.width : bitmap.width, height = thermal ? place.height : bitmap.height;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      tile.figure.style.setProperty('--tile-aspect', String(width / height));
     }
     const ctx = canvas.getContext('2d')!;
-    if (this.thermal.has(camera)) ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0);
+    if (thermal) {
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(bitmap, place.x, place.y, place.width, place.height, 0, 0, width, height);
+    } else ctx.drawImage(bitmap, 0, 0);
     const rings = this.outlines.get(camera)?.[index] ?? [];
     const hullIndex = this.hullIndex(camera, index);
     const projection = hullIndex < 0 ? null : this.hull?.(camera, hullIndex) ?? null;
     if (projection) {
-      drawHull(ctx, projection, place, bitmap.width / place.width);
+      drawHull(ctx, projection, place, canvas.width / place.width);
     }
     // A share already worked out is shown at once; a new one waits until the clock
     // rests on the instant, with a caption of the same length meanwhile.
@@ -358,7 +465,7 @@ export class CameraTiles {
       tile.agreement.textContent = i18n.t("3-D flame covers {p1} of the outline", { p1: '…' });
       this.measureSoon();
     }
-    if (this.outlinesShown) drawOutline(ctx, rings, place, bitmap.width / place.width, lineWidthFor(canvas));
+    if (this.outlinesShown) drawOutline(ctx, rings, place, canvas.width / place.width, lineWidthFor(canvas));
     tile.drawn = index;
     const named = this.cameras.find((c) => c.id === camera)!;
     if (!this.thermal.has(camera)) tile.canvas.setAttribute('aria-label', this.caption(named, index));
@@ -405,6 +512,8 @@ export class CameraTiles {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.rowObserver?.disconnect();
+    cancelAnimationFrame(this.rowFrame);
     clearTimeout(this.shareTimer);
     for (const bitmap of this.bitmaps.values()) bitmap.close();
     this.bitmaps.clear();
@@ -416,8 +525,11 @@ export class CameraTiles {
 
 /** About two screen pixels whatever the tile's size on screen. */
 function lineWidthFor(canvas: HTMLCanvasElement): number {
-  const shown = canvas.getBoundingClientRect().width;
-  return shown > 0 ? Math.max(1, (2 * canvas.width) / shown) : 2;
+  // The picture's scale on screen: a canvas drawn with object-fit: contain may be
+  // letterboxed, so the smaller of its two scales is the picture's.
+  const box = canvas.getBoundingClientRect();
+  const k = Math.min(box.width / canvas.width, box.height / canvas.height);
+  return k > 0 ? Math.max(1, 2 / k) : 2;
 }
 
 /**

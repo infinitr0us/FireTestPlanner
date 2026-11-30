@@ -1,6 +1,6 @@
 {
  "format": "fireplan-flame-event",
- "version": "1.3.0",
+ "version": "1.4.0",
  "id": "E1",
  "label": "Synthetic event 1",
  "onset_s": 100.0,
@@ -212,6 +212,24 @@
    "file": "series/metrics.csv",
    "time": "t_s",
    "value": "top_above_rim_m"
+  },
+  {
+   "id": "reference",
+   "label": {
+    "en": "Illustrative reference (synthetic)",
+    "fr": "Référence indicative (synthétique)"
+   },
+   "role": "reference",
+   "quantity": "hrr",
+   "unit": "kW",
+   "basis": "convective",
+   "file": "series/reference.csv",
+   "time": "t_s",
+   "value": "hrr_convective_kW",
+   "note": {
+    "en": "Synthetic: the true flame volume times 1800 kW/m3, before the hood lag.",
+    "fr": "Synthétique : volume réel de flamme multiplié par 1800 kW/m3, avant le retard de la hotte."
+   }
   },
   {
    "id": "radiant",

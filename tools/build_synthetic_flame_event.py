@@ -27,16 +27,17 @@ board and its tests run on data that can be published.
 - 3-D flame: the visual hull of the event's cameras, every grid cell whose centre
   projects (nearest pixel) inside every camera's mask. E1 uses all three cameras,
   E2 only camA and camB, so its hull is visibly fatter than its flame.
-- Meshes (event E1, format 1.3): the hull's smoothed surface by naive surface nets,
+- Meshes (event E1, format 1.4): the hull's smoothed surface by naive surface nets,
   on 6 cm cells so the committed files stay small.
   E2 stays format 1.0 (no meshes, no hood response time), so both versions are tested.
 - Series (seconds on the test clock "t_clock"): hull volume, exposed-face surface
   area and the flame top above the pan rim per instant; a hood record at 1 Hz, the
   true flame volume times 1800 kW/m3 passed through a first-order lag (35 % of the
   gap closed per second, one second of transport) plus a 3 kW baseline and a
-  little seeded noise; estimates from the hull volume (700 kW/m3) and area
-  (35 kW/m2) averaged over five instants. These coefficients are invented for the
-  test and are not anyone's method.
+  little seeded noise; an illustrative convective reference at 1 Hz for E1 (the
+  flame-side rate before the hood lag); estimates from the hull volume (700 kW/m3)
+  and area (35 kW/m2) averaged over five instants. These coefficients are invented
+  for the test and are not anyone's method.
 - Heat flux (E1 only): two water-cooled gauges face the fire at mid flame height.
   The near gauge is inside the flame close-up, the far gauge is 2.5 m away outside
   it. Three synthetic records at 1 Hz share a CSV, two on the near mount. A point
@@ -102,7 +103,7 @@ EVENTS = [
     ("E2", "Synthetic event 2", 160.0, ["camA", "camB"], (0.5, 1.2, 2.2), 0.7, -0.12, False),
 ]
 #: The synthetic hood closes 35 % of its gap each second: a first-order response time
-#: of -1 / ln(0.65) = 2.32 s, which event E1 (format 1.3) records.
+#: of -1 / ln(0.65) = 2.32 s, which event E1 (format 1.4) records.
 HOOD_RESPONSE_S = 2.3
 BEFORE, AFTER, DT = 0.5, 3.0, 0.1           # instants from onset - 0.5 s to onset + 3.0 s
 
@@ -567,7 +568,7 @@ def build_event(root, plan, cameras, spec, rng):
         quality["outsideFrame"] = edge
     peak_i = int(np.argmax(vol))
     event = {
-        "format": "fireplan-flame-event", "version": "1.3.0" if eid == "E1" else "1.0.0",
+        "format": "fireplan-flame-event", "version": "1.4.0" if eid == "E1" else "1.0.0",
         "id": eid, "label": label, "onset_s": onset, "cameras": cam_ids,
         "instants": {"t_s": times, "stem": stems},
         "files": {"display": "frames/{cam}/{stem}.png", "outlines": "outlines/{cam}.json",
@@ -616,6 +617,13 @@ def build_event(root, plan, cameras, spec, rng):
     if eid == "E1":
         write_text(folder / "thermal/outlines.json", dump_compact(outlines_document("ir", ir.resolution, thermal_rings)))
         write_text(folder / "series/radiant.csv", "t_s,power_kW\n" + "".join(",".join(row) + "\n" for row in radiant))
+        reference = []
+        for ht in hood_t:
+            vals = [v for tt, v in zip(times, true_volume) if ht - 0.5 < tt <= ht + 0.5]
+            x = 1800.0 * (sum(vals) / len(vals)) if vals else 0.0
+            reference.append([num(ht, 1), num(x, 2)])
+        write_text(folder / "series/reference.csv", "t_s,hrr_convective_kW\n"
+                   + "".join(",".join(row) + "\n" for row in reference))
         event["thermal"] = [{
             "camera": "ir", "label": {"en": "IR", "fr": "IR"},
             "instants": {"t_s": thermal_times, "stem": thermal_stems}, "hold_s": 0.5, "size_px": list(ir.resolution),
@@ -624,6 +632,16 @@ def build_event(root, plan, cameras, spec, rng):
             "note": {"en": "Synthetic apparent temperature.", "fr": "Température apparente synthétique."},
             "quality": {"outsideFrame": thermal_edge}
         }]
+        event["series"].append({
+            "id": "reference",
+            "label": {"en": "Illustrative reference (synthetic)", "fr": "Référence indicative (synthétique)"},
+            "role": "reference", "quantity": "hrr", "unit": "kW", "basis": "convective",
+            "file": "series/reference.csv", "time": "t_s", "value": "hrr_convective_kW",
+            "note": {
+                "en": "Synthetic: the true flame volume times 1800 kW/m3, before the hood lag.",
+                "fr": "Synthétique : volume réel de flamme multiplié par 1800 kW/m3, avant le retard de la hotte.",
+            },
+        })
         event["series"].append({"id": "radiant", "quantity": "radiantPower", "role": "estimated", "unit": "kW",
                                 "label": {"en": "Synthetic IR estimate", "fr": "Estimation IR synthétique"},
                                 "file": "series/radiant.csv", "time": "t_s", "value": "power_kW"})

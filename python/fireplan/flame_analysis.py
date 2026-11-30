@@ -43,8 +43,15 @@ EVENT_FORMAT = "fireplan-flame-event"
 OUTLINES_FORMAT = "fireplan-flame-outlines"
 VERSION = "1.0.0"
 #: Event manifests: 1.1 adds files.mesh and series[].responseTime_s. A file
-#: declares the lowest version its contents need. 1.2 adds heat flux and object links.
-EVENT_VERSIONS = ("1.0.0", "1.1.0", "1.2.0", "1.3.0")
+#: declares the lowest version its contents need. 1.2 adds heat flux and object
+#: links; 1.3 adds thermal cameras and radiant power; 1.4 adds the reference HRR role.
+EVENT_VERSIONS = ("1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0")
+
+
+def event_version_at_least(version: Any, minimum: str) -> bool:
+    """True when `version` is a known event version at or above `minimum`."""
+    return isinstance(version, str) and version in EVENT_VERSIONS and EVENT_VERSIONS.index(version) >= EVENT_VERSIONS.index(minimum)
+
 
 #: The steps of the explanation, in the order the board shows them.
 STEP_IDS = ("cameras", "frames", "segmentation", "reconstruction", "size", "hrr", "limitations")
@@ -55,6 +62,7 @@ _SCHEMA_FILES = {
     (EVENT_FORMAT, "1.1.0"): "flame-event-1.1.0.schema.json",
     (EVENT_FORMAT, "1.2.0"): "flame-event-1.2.0.schema.json",
     (EVENT_FORMAT, "1.3.0"): "flame-event-1.3.0.schema.json",
+    (EVENT_FORMAT, "1.4.0"): "flame-event-1.4.0.schema.json",
     (OUTLINES_FORMAT, "1.0.0"): "flame-outlines-1.0.0.schema.json",
 }
 
@@ -62,7 +70,7 @@ _TEMPLATE_FIELD = re.compile(r"\{([a-z]+)\}")
 
 
 class FlameAnalysisError(Exception):
-    """A folder, manifest or data file that cannot be read as format 1.0 through 1.3."""
+    """A folder, manifest or data file that cannot be read as format 1.0 through 1.4."""
 
 
 class _SeriesTimeError(FlameAnalysisError):
@@ -293,8 +301,8 @@ def read_series_csv(path: str, time_column: str, value_column: str) -> Tuple[np.
 class Series:
     id: str
     label: Any
-    role: str          # measured | reconstructed | estimated
-    quantity: str      # hrr | volume | area | height | heatFlux
+    role: str          # measured | reconstructed | estimated | reference
+    quantity: str      # hrr | volume | area | height | heatFlux | radiantPower
     unit: str          # kW | m3 | m2 | m | kW/m2
     file: str
     time: str

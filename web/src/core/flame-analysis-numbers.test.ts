@@ -16,7 +16,7 @@ export const fixture = (id: string) => {
 describe('event heat and coverage (B1, B3, B4)', () => {
   it.each(['E1', 'E2'])('%s: every final heat equals its raw key number', (id) => {
     const { event, series } = fixture(id), keys = keyNumbers(event, series);
-    for (const key of [keys.hood!, ...keys.estimates]) {
+    for (const key of [keys.hood!, ...keys.references, ...keys.estimates]) {
       const curve = cumulative(series.get(key.id)!, ...keys.window);
       expect(curve.v[curve.t.indexOf(keys.window[0])]).toBe(0);
       expect(curve.v.at(-1)).toBeCloseTo(key.heat_kJ, 10);
@@ -200,4 +200,42 @@ it('1.3 keeps a one-hertz IR estimate partial and starts the hood response again
   const view = asHoodSees(estimate, 2.3, 100, true);
   expect([...view.v]).toEqual([20, 20, NaN, 5, 5]);
   expect(key.asHood?.heat_kJ).toBe(integrate(view, 100, 104));
+});
+
+describe('reference series (event 1.4)', () => {
+  it('lands in references, not estimates, keeps hoodOf on measured, and computes asHood', () => {
+    const { event, series } = fixture('E1'), keys = keyNumbers(event, series);
+    expect(hoodOf(event)!.id).toBe('hood');
+    expect(keys.references.map((r) => r.id)).toEqual(['reference']);
+    expect(keys.estimates.map((e) => e.id)).toEqual(['hrr-from-volume', 'hrr-from-area']);
+    const [ref] = keys.references;
+    expect(ref.peak).toEqual({ value: 199.47, t: 101 });
+    expect(ref.heat_kJ).toBeCloseTo(397.68375, 8);
+    expect(ref.coverage).toBeCloseTo(1, 10);
+    expect(ref.asHood!.peak.value).toBeCloseTo(107.02114129, 6);
+    expect(ref.asHood!.heat_kJ).toBeCloseTo(138.55595941, 6);
+    expect(Math.round((ref.asHood!.peakRatio! - 1) * 100)).toBe(-1);
+    expect(Math.round((ref.asHood!.heatRatio! - 1) * 100)).toBe(-5);
+  });
+  it('is never treated as the hood, even when listed first or without a measured HRR', () => {
+    const { event, series } = fixture('E1');
+    const ref = event.series.find((s) => s.id === 'reference')!;
+    event.series = [ref, ...event.series.filter((s) => s.id !== 'reference')];
+    expect(hoodOf(event)!.id).toBe('hood');
+    event.series = event.series.filter((s) => s.role !== 'measured');
+    expect(hoodOf(event)).toBeUndefined();
+    const keys = keyNumbers(event, series);
+    expect(keys.hood).toBeUndefined();
+    expect(keys.references).toHaveLength(1);
+    expect(keys.references[0].asHood).toBeUndefined();
+  });
+  it('restarts the reference hood response after a gap in event 1.4', () => {
+    const { event, series } = fixture('E1');
+    event.instants.t_s = [100, 101, 102, 103, 104];
+    const gapped = data([100, 101, 102, 103, 104], [20, 100, NaN, 5, 5]);
+    series.set('reference', gapped);
+    const ref = keyNumbers(event, series).references[0];
+    expect(ref.coverage).toBe(0.5);
+    expect(ref.asHood?.heat_kJ).toBe(integrate(asHoodSees(gapped, 2.3, 100, true), 100, 104));
+  });
 });

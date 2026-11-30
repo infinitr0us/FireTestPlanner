@@ -60,6 +60,7 @@ describe('the synthetic flame analysis test (mirror of python/tests/test_flame_a
     expect(k.hood!.peak).toEqual({ value: 108.64, t: 103 });
     // numpy: trapezoid over [99.5, 103] of the hood interpolated at both ends.
     expect(k.hood!.heat_kJ).toBeCloseTo(146.585, 9);
+    expect(k.references.map((x) => x.id)).toEqual(['reference']);
     expect(k.estimates.map((x) => x.id)).toEqual(['hrr-from-volume', 'hrr-from-area']);
     expect(k.estimates[0].peakRatio).toBeCloseTo(k.estimates[0].peak.value / 108.64, 12);
     expect(k.height!.peak.value).toBeGreaterThan(1);
@@ -170,10 +171,13 @@ describe('series, outlines and numbers', () => {
 });
 
 describe('format 1.1: meshes and the hood response time (mirror of fireplan)', () => {
-  it('reads E1 at 1.3 with its 1.1 meshes and response time, and E2 at 1.0', () => {
+  it('reads E1 at 1.4 with its 1.1 meshes, response time and 1.4 reference, and E2 at 1.0', () => {
     const e1 = event('E1'), e2 = event('E2');
-    expect([e1.version, e2.version]).toEqual(['1.3.0', '1.0.0']);
+    expect([e1.version, e2.version]).toEqual(['1.4.0', '1.0.0']);
     expect(e1.series.find((s) => s.id === 'hood')!.responseTime_s).toBe(2.3);
+    const ref = e1.series.find((s) => s.id === 'reference')!;
+    expect([ref.role, ref.quantity, ref.unit, ref.basis]).toEqual(['reference', 'hrr', 'kW', 'convective']);
+    expect(e2.series.every((s) => s.role !== 'reference')).toBe(true);
     const i = e1.instants.t_s.indexOf(101.5);
     const mesh = parseMesh(new Uint8Array(readFileSync(new URL(joinPath('E1', fillTemplate(e1.files.mesh!, undefined, e1.instants.stem[i])), ROOT))));
     expect(mesh.indices.length / 3).toBeGreaterThan(1000);

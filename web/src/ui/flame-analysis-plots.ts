@@ -14,7 +14,7 @@
  * rescales as a peak arrives.
  */
 
-import { fmt, niceTicks, PLANNED_DASH, roleColor, runs, seriesDash, svgElement, valueAt, valueExtent } from './plot-svg';
+import { fmt, MEASURED_PATTERNS, niceTicks, PLANNED_DASH, roleColor, runs, seriesDash, svgElement, valueAt, valueExtent } from './plot-svg';
 import { h } from './dom';
 import * as i18n from './i18n';
 
@@ -23,9 +23,10 @@ export interface PlotLine {
   note?: string;
   t: Float64Array;
   v: Float64Array;
-  /** `predicted`: a correlation's value (Heskestad), in the planned-value style. */
-  role: 'measured' | 'estimated' | 'reconstructed' | 'predicted';
-  /** n-th line of its role on this plot, for the dash pattern. */
+  /** `reference`: a reference HRR beside the measurement; `predicted`: a correlation's value (Heskestad), in the planned-value style. */
+  role: 'measured' | 'reference' | 'estimated' | 'reconstructed' | 'predicted';
+  /** n-th line of its role on this plot, for the dash pattern (for `reference`,
+   *  continues the measured family after the plot's measured lines, from 1). */
   nth: number;
   /** A thin line of every sample under the thick one (10 Hz under its 1 s mean). */
   thin?: boolean;
@@ -72,16 +73,29 @@ const LEFT = 44, RIGHT = 10, TOP = 8, AXIS = 30;
 /** Each drawing's clip needs an id of its own in the document. */
 let clips = 0;
 
-/** A line's colour token: measured and reconstructed primary, estimated in the
+/** A line's colour token: measured, reference and reconstructed primary, estimated in the
  *  simulated family, a correlation's prediction in the planned-value neutral. */
 export const colourOf = (line: Pick<PlotLine, 'role'>): string =>
   line.role === 'predicted' ? 'var(--plot-planned)' : line.role === 'estimated' ? roleColor('simulated') : roleColor('measured');
+/** A reference continues the measured family after the measured lines (never solid);
+ *  past the family's last pattern it takes sparse dots of its own, so it is never
+ *  drawn like a measurement. */
+const REFERENCE_OVERFLOW_DASH = ['0.5 3.5', '0.5 2 0.5 6'];
+function referenceDash(nth: number): string {
+  const n = Math.max(1, nth);
+  return n < MEASURED_PATTERNS ? seriesDash('measured', n)
+    : REFERENCE_OVERFLOW_DASH[(n - MEASURED_PATTERNS) % REFERENCE_OVERFLOW_DASH.length];
+}
 /** Measured and reconstructed solid, estimated dashed, predicted long dashes. A
  *  second measured line on a plot (a total beside a convective hood record) takes
- *  the measured family's next pattern, so the two can be told apart. */
+ *  the measured family's next pattern; a reference continues the measured family
+ *  after the measured lines (never solid). */
 export const dashOf = (line: Pick<PlotLine, 'role' | 'nth'>): string =>
-  line.role === 'predicted' ? PLANNED_DASH : line.role === 'estimated' ? seriesDash('simulated', line.nth)
-    : line.role === 'measured' ? seriesDash('measured', line.nth) : '';
+  line.role === 'predicted' ? PLANNED_DASH
+    : line.role === 'estimated' ? seriesDash('simulated', line.nth)
+    : line.role === 'measured' ? seriesDash('measured', line.nth)
+    : line.role === 'reference' ? referenceDash(line.nth)
+    : '';
 
 interface Drawn {
   spec: PlotSpec; host: HTMLElement; svg?: SVGSVGElement; cursor?: SVGLineElement;
@@ -221,7 +235,7 @@ export class AnalysisPlots {
       if (!d) continue;
       svg.append(svgElement('path', {
         d, fill: 'none', stroke: this.colour(line), 'clip-path': `url(#${clip})`,
-        'stroke-width': line.thin ? 0.8 : line.role === 'measured' || line.role === 'reconstructed' ? 2 : 1.6,
+        'stroke-width': line.thin ? 0.8 : line.role === 'measured' || line.role === 'reference' || line.role === 'reconstructed' ? 2 : 1.6,
         'stroke-opacity': line.thin ? 0.5 : 1,
         'stroke-dasharray': dashOf(line),
         'stroke-linejoin': 'round',

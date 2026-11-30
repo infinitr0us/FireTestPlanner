@@ -984,9 +984,14 @@ dialog.report-overlay { padding: 0; }
 .flame-analysis--pointed { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .flame-analysis__tiles { flex: 1; min-height: 0; display: flex; justify-content: center; gap: 6px; padding: 0 8px 8px; }
-.flame-analysis__tile { flex: var(--tile-aspect, 1) 1 0; min-width: 0; margin: 0; display: flex; flex-direction: column; gap: 3px; }
+.flame-analysis__tile { flex: var(--tile-grow, var(--tile-aspect, 1)) 1 0; min-width: 0; margin: 0; display: flex; flex-direction: column; gap: 3px; }
 .flame-analysis__tile-open { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 0; background: var(--bg-input); border: 1px solid var(--border); border-radius: 4px; cursor: zoom-in; }
 .flame-analysis__tile[data-thermal] .flame-analysis__tile-open { position: relative; }
+/* With an IR camera, every picture fills the box `rowHeights` or `packTiles` sized for it,
+   scaled up when it is smaller (an IR close-up, a small display copy), so the IR picture's
+   height limit holds against the pictures as drawn; the pointer readout and the outline
+   width allow for the letterbox. */
+.flame-analysis__tiles:has([data-thermal]) .flame-analysis__picture { width: 100%; height: 100%; object-fit: contain; }
 .flame-analysis__thermal-summary, .flame-analysis__thermal-scale { flex-basis: 100%; white-space: normal; }
 .flame-analysis__thermal-scale .fds-results__ramp { height: 5px; margin: 0; }
 .flame-analysis__thermal-ticks { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
@@ -1001,7 +1006,6 @@ dialog.report-overlay { padding: 0; }
 .flame-analysis__tiles--packed { flex-wrap: wrap; align-content: center; align-self: center; box-sizing: content-box; width: var(--tiles-w); max-width: calc(100% - 16px); }
 .flame-analysis__tiles--packed .flame-analysis__tile { flex: none; width: calc(var(--pack-aspect, 1) * var(--tile-h)); }
 .flame-analysis__tiles--packed .flame-analysis__tile-open { flex: none; height: var(--tile-h); }
-.flame-analysis__tiles--packed:has([data-thermal]) .flame-analysis__picture { width: 100%; height: 100%; object-fit: contain; }
 .flame-analysis__picture { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; }
 .flame-analysis__tile figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 6px; font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; }
 .flame-analysis__tile figcaption > * { min-width: 0; }
@@ -1084,7 +1088,9 @@ dialog.report-overlay { padding: 0; }
   .flame-analysis__main:not(.flame-analysis__main--pictures):has([data-thermal]) .flame-analysis__left {
     grid-template-rows: minmax(0, 1.45fr) minmax(0, 1fr);
   }
-  .flame-analysis__tiles:not(.flame-analysis__tiles--packed) [data-thermal] { flex-grow: max(1, var(--tile-aspect)); }
+  .flame-analysis__tiles:not(.flame-analysis__tiles--packed) [data-thermal] {
+    flex-grow: clamp(var(--tile-grow, var(--tile-aspect, 1)), 1, var(--tile-grow-max, 1));
+  }
   .flame-analysis__plots:has([data-plot=radiantPower]) .flame-analysis__plot {
     grid-template-columns: minmax(0, 1fr) minmax(210px, 45%);
   }

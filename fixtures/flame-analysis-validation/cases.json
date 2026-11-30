@@ -470,5 +470,61 @@
       "site.ftp.json",
       "series.csv"
     ]
+  },
+  {
+    "name": "v14_reference_hrr",
+    "accept": true,
+    "files": [
+      "event.json"
+    ]
+  },
+  {
+    "name": "v13_reference_hrr",
+    "accept": false,
+    "files": [
+      "event.json"
+    ]
+  },
+  {
+    "name": "v14_reference_heat_flux",
+    "accept": false,
+    "files": [
+      "event.json"
+    ]
+  },
+  {
+    "name": "v14_reference_radiant_power",
+    "accept": false,
+    "files": [
+      "event.json"
+    ]
+  },
+  {
+    "name": "v14_reference_volume",
+    "accept": false,
+    "files": [
+      "event.json"
+    ]
+  },
+  {
+    "name": "v14_reference_area",
+    "accept": false,
+    "files": [
+      "event.json"
+    ]
+  },
+  {
+    "name": "v14_reference_height",
+    "accept": false,
+    "files": [
+      "event.json"
+    ]
+  },
+  {
+    "name": "v14_reference_response_time",
+    "accept": false,
+    "files": [
+      "event.json"
+    ]
   }
 ]

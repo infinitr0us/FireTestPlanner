@@ -1355,10 +1355,10 @@ a plan. The session and sharing APIs are documented in
 `docs/test-data-design.md` under Editor plumbing, and the editor's Test data dialog
 and instrument plots, including what each edit does to the manifest, under Editor UI.
 
-## 13. Flame analysis folders (flame analysis 1.0, events 1.0 through 1.3)
+## 13. Flame analysis folders (flame analysis 1.0, events 1.0 through 1.4)
 
 A separate format beside the plan, with its own version and schemas
-(`schema/flame-analysis-1.0.0`, `flame-event-1.0.0`, `flame-event-1.1.0`, `flame-event-1.2.0`, `flame-event-1.3.0` and
+(`schema/flame-analysis-1.0.0`, `flame-event-1.0.0`, `flame-event-1.1.0`, `flame-event-1.2.0`, `flame-event-1.3.0`, `flame-event-1.4.0` and
 `flame-outlines-1.0.0`, mirrored in `python/fireplan/schemas/`). It holds one processed test filmed by
 calibrated cameras, for the flame analysis board
 ([design](docs/flame-analysis-board-design.md)); `fireplan.flame_analysis` reads and
@@ -1373,12 +1373,12 @@ Each event's manifest (`format` `fireplan-flame-event`) names its cameras in dis
 order, its instants (`t_s` finite and strictly increasing, a unique file `stem` each), path
 templates, picture sizes, the hull's voxel size, its series and optional quality
 indices, key moments and notes. `analysis.json` is version `1.0.0`. An event is
-`1.0.0`, `1.1.0`, `1.2.0` or `1.3.0` and is checked against the schema of its own version, so a folder
+`1.0.0`, `1.1.0`, `1.2.0`, `1.3.0` or `1.4.0` and is checked against the schema of its own version, so a folder
 may mix them; 1.1 adds only optional fields (`files.mesh`, `series[].responseTime_s`),
 a 1.0 event carrying one is an error, and a reader shows a 1.0 event without what 1.1
 adds. Version 1.2 adds heat flux series and their optional `object` link to a site
 plan gauge. Both additions are errors in 1.0 and 1.1 events. The 1.1 fields remain
-allowed in 1.2 and 1.3. Version 1.3 adds optional thermal cameras and radiant power series. Both are errors in 1.0 through 1.2. Every schema closes every object: an unknown field is an error, not something to
+allowed in 1.2 through 1.4. Version 1.3 adds optional thermal cameras and radiant power series. Both are errors in 1.0 through 1.2. Version 1.4 adds the series role `reference`, allowed only on heat release rate (`quantity: "hrr"`). It is an error in 1.0 through 1.3 and on every other quantity. Every schema closes every object: an unknown field is an error, not something to
 keep. JSON files are UTF-8, with an optional BOM. Invalid UTF-8 and the
 non-JSON constants `NaN`, `Infinity` and `-Infinity` are refused, as are numeric
 values outside the finite range, a whole number too large for a float included
@@ -1502,26 +1502,29 @@ inside a field. Quotes in unquoted text, text after a closing quote, and unclose
 quotes are errors. An empty value cell is a missing sample and breaks the line;
 an empty time is an error. Column names and values are trimmed. `quantity` fixes
 the unit: `hrr` kW, `volume` m3, `area` m2, `height` m, and (event 1.2) `heatFlux`
-exactly `kW/m2`. `role` is `measured`, `reconstructed` or `estimated`; heat flux
-permits only `measured` or `estimated`. In event 1.3, `radiantPower` is in exactly
-`kW` and permits the same two roles. The fields `basis`, `responseTime_s` and
-`object` are errors on radiant power. IR-derived heat release estimates use the
-ordinary `hrr` descriptor and can have their own sample times and empty CSV cells.
-`basis` (`convective` or `total`) is for heat release rate only. Volume and area may
-not be negative. Heat flux may be negative, for example a gauge's zero drift.
-`responseTime_s` (event 1.1, a positive number of seconds) is the
-first-order response time of a `measured` heat release rate, the hood's lag; the
-board uses it to pass the estimates through the same lag (`y' = (x - y) / tau`, stepped
-exactly between samples), on the plot when asked and for the percentages that
-compare an estimate with the hood, and no other series may carry it. It is a lag
-only: the format has no transport delay. When an event has several measured heat
-release rates, the first is the hood: the key numbers, the response time and the
-Heskestad height refer to it, and a response time on a later one is not used. The
-response at an event is worked out from the unbroken run of an estimate's samples
-that reaches the event's first instant: what lies before a missing sample is not
-carried across it. In event 1.3 a missing value within the event also breaks the
-displayed hood response. It restarts from the next recorded value. Comparisons
-still require the existing coverage and basis checks.
+exactly `kW/m2`. `role` is `measured`, `reconstructed`, `estimated` or (event 1.4,
+on `hrr` only) `reference`; heat flux permits only `measured` or `estimated`, and
+`reference` is an error on `heatFlux`, `radiantPower`, `volume`, `area` and `height`.
+In event 1.3 and later, `radiantPower` is in exactly `kW` and permits only `measured`
+or `estimated`. The fields `basis`, `responseTime_s` and `object` are errors on
+radiant power. IR-derived heat release estimates use the ordinary `hrr` descriptor
+and can have their own sample times and empty CSV cells. `basis` (`convective` or
+`total`) is for heat release rate only, including `reference` series. Volume and area
+may not be negative. Heat flux may be negative, for example a gauge's zero drift.
+`responseTime_s` (event 1.1, a positive number of seconds) is the first-order response
+time of a `measured` heat release rate, the hood's lag; the board uses it to pass the
+estimates and references through the same lag (`y' = (x - y) / tau`, stepped exactly
+between samples), on the plot when asked and for the percentages that compare an
+estimate or reference with the hood, and no other series (including a `reference`) may
+carry it. It is a lag only: the format has no transport delay. When an event has
+several measured heat release rates, the first is the hood: the key numbers, the
+response time and the Heskestad height refer to it, a response time on a later one is
+not used, and a `reference` is never the hood. The response at an event is worked out
+from the unbroken run of a series's samples that reaches the event's first instant:
+what lies before a missing sample is not carried across it. In event 1.3 and later a
+missing value within the event also breaks the displayed hood response. It restarts
+from the next recorded value. Comparisons still require the existing coverage and
+basis checks.
 
 **Series objects** (event 1.2). A heat flux series may carry `object`, the id of
 the object that recorded it in the site plan named by `analysis.json`'s `sitePlan`.

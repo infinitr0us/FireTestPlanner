@@ -281,6 +281,12 @@ try {
   check('English thermal captions and controls fit at 1280 x 720', await evaluate(`
     [...document.querySelectorAll('.flame-analysis__panel-bar, [data-thermal] figcaption, .flame-analysis__thermal-ticks')]
       .every(e => e.scrollWidth <= e.clientWidth + 1) && document.querySelector('[data-thermal] canvas').getBoundingClientRect().height > 50`));
+  // The laptop rule widens the IR tile for its caption, but never past its picture's limit.
+  check('English IR picture at 1280 x 720 drawn at most a quarter taller than the camera pictures', await evaluate(`(() => {
+    const drawn = c => { const b = c.getBoundingClientRect(); return c.height * Math.min(b.width / c.width, b.height / c.height); };
+    const cams = [...document.querySelectorAll('.flame-analysis__picture')].filter(c => !c.closest('[data-thermal]')).map(drawn);
+    return drawn(document.querySelector('[data-thermal] canvas')) <= 1.25 * Math.max(...cams) + 1;
+  })()`));
   await screenshot('flame-analysis-en');
   phase('flame analysis board in French at 1280 x 720');
   await openTab();
@@ -318,6 +324,10 @@ try {
       document.querySelector('.flame-analysis__charts > .flame-analysis__panel-bar')),
     // And the heat flux gauges' toggles under the plots (event format 1.2).
     fluxRow: (r => r ? r.offsetHeight : 0)(document.querySelector('.flame-analysis__flux')),
+    // And a reference line's legend row (event format 1.4; E1's wraps in French): the team's
+    // screens are 1920 x 1080 or larger, so here the plots list may scroll by that row too.
+    referenceRows: [...document.querySelectorAll('.flame-analysis__legend tr')]
+      .filter(r => r.textContent.includes('Référence indicative')).reduce((s, r) => s + r.offsetHeight, 0),
     transportHeight: Math.round(document.querySelector('.flame-analysis__transport').getBoundingClientRect().height),
     moments: document.querySelectorAll('.flame-analysis__moments button').length,
     labelsInside: [...document.querySelectorAll('.flame-analysis__moment-label')].every(t => {
@@ -328,8 +338,9 @@ try {
   check('French board: steps and plots in French, nothing overflows at 1280 x 720: ' + JSON.stringify(frenchBoard),
     frenchBoard.steps.some(s => s.includes('Flamme 3D')) && frenchBoard.plots[0].startsWith('Taux de dégagement de chaleur, convectif')
     && frenchBoard.plots.includes('Puissance rayonnée (kW)') && frenchBoard.overflow.length === 0 && frenchBoard.plotsFit);
-  check('French board at 1280 x 720: every plot without scrolling but for a second row of the plot bar and the gauge toggles, the playback bar on one row, moment labels inside: '
-    + JSON.stringify(frenchBoard), frenchBoard.chartsScroll <= frenchBoard.barExtra + frenchBoard.fluxRow + 1 && frenchBoard.fluxRow < 40 && frenchBoard.barExtra < 45 && frenchBoard.transportHeight < 50
+  check('French board at 1280 x 720: every plot without scrolling but for a second row of the plot bar, the gauge toggles and a reference line\'s legend row, the playback bar on one row, moment labels inside: '
+    + JSON.stringify(frenchBoard), frenchBoard.chartsScroll <= frenchBoard.barExtra + frenchBoard.fluxRow + frenchBoard.referenceRows + 1
+    && frenchBoard.referenceRows > 0 && frenchBoard.referenceRows <= 30 && frenchBoard.fluxRow < 40 && frenchBoard.barExtra < 45 && frenchBoard.transportHeight < 50
     && frenchBoard.moments === 4 && frenchBoard.labelsInside);
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
 

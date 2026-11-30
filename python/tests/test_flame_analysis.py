@@ -165,9 +165,14 @@ def test_fewer_cameras_give_a_larger_hull_for_a_similar_flame():
 def test_format_1_1_meshes_and_the_hood_response_time():
     analysis = FlameAnalysis.load(str(FIXTURE))
     e1, e2 = analysis.event("E1"), analysis.event("E2")
-    assert (e1.data["version"], e2.data["version"]) == ("1.3.0", "1.0.0")
+    assert (e1.data["version"], e2.data["version"]) == ("1.4.0", "1.0.0")
     hood = next(s for s in e1.series if s.id == "hood")
     assert hood.responseTime_s == pytest.approx(2.3)
+    ref = next(s for s in e1.series if s.id == "reference")
+    assert (ref.role, ref.quantity, ref.unit, ref.basis) == ("reference", "hrr", "kW", "convective")
+    t_ref, v_ref = e1.read_series("reference")
+    assert t_ref.tolist() == list(range(95, 109)) and v_ref.max() == pytest.approx(199.47)
+    assert all(s.role != "reference" for s in e2.series)
     i = e1.stems.index("t_0101.50")
     vertices, faces = e1.mesh(i)
     hull = e1.hull(i)
@@ -321,7 +326,7 @@ def test_the_analysis_schema_refuses_an_unknown_step(copy):
 
 
 def test_the_schemas_are_mirrored_in_the_package_byte_for_byte():
-    for name in ("flame-analysis-1.0.0", "flame-event-1.0.0", "flame-event-1.1.0", "flame-event-1.2.0", "flame-event-1.3.0", "flame-outlines-1.0.0"):
+    for name in ("flame-analysis-1.0.0", "flame-event-1.0.0", "flame-event-1.1.0", "flame-event-1.2.0", "flame-event-1.3.0", "flame-event-1.4.0", "flame-outlines-1.0.0"):
         normative = (ROOT / "schema" / (name + ".schema.json")).read_bytes()
         shipped = (ROOT / "python/fireplan/schemas" / (name + ".schema.json")).read_bytes()
         assert normative == shipped, name
