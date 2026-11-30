@@ -34,23 +34,36 @@ export async function checkFlameAnalysis(workspace: FlameAnalysisWorkspace): Pro
   const painted = (): boolean => $$<HTMLCanvasElement>('.flame-analysis__picture').every((c) => c.width > 1);
   await wait(painted, 'pictures of E1');
   // Plots draw at their laid-out size, once their resize observer has reported it.
-  await wait(() => $$('.flame-analysis__plot-svg').length === 4, 'plots of E1');
+  await wait(() => $$('.flame-analysis__plot-svg').length === 5, 'plots of E1');
 
   check('the title comes from analysis.json', text('.flame-analysis__title') === 'Synthetic flame analysis test', text('.flame-analysis__title'));
   check('two events in the selector', $$('.flame-analysis__event option').length === 2);
-  check('E1 shows its three cameras, the portrait one narrower', (() => {
+  check('E1 shows its three RGB cameras and IR, the portrait one narrower', (() => {
     const tiles = $$<HTMLElement>('.flame-analysis__tile');
     const widths = tiles.map((t) => t.getBoundingClientRect().width);
-    return tiles.length === 3 && widths[2] < widths[0];
+    return tiles.length === 4 && tiles[3].dataset.thermal === 'ir' && widths[2] < widths[0];
   })(), $$('.flame-analysis__tile').length);
   check('six steps and the limitations', $$('.flame-analysis__step').length === 7);
-  check('four plots: heat release rate, volume, area, height', $$('.flame-analysis__plot').length === 4);
+  check('five plots including radiant power in kW', $$('.flame-analysis__plot').length === 5 && text('[data-plot=radiantPower] caption') === 'Radiant power (kW)');
   check('the heat release rate plot names its basis', text('.flame-analysis__plot caption') === 'Heat release rate, convective (kW)', text('.flame-analysis__plot caption'));
   const numbers = $$('.flame-analysis__number').map((n) => n.textContent!.replace(/ | /g, ' '));
   check('key numbers: hood peak 109 kW at +3 s', numbers.some((n) => n.startsWith('Hood peak109 kWat +3 s')), numbers);
   check('key numbers: hood heat 0.147 MJ', numbers.some((n) => n.includes('Heat released, hood0.147 MJ')), numbers);
+  check('key numbers: the reference card sits between hood heat and estimates, with a reference tooltip', (() => {
+    const cards = $$<HTMLElement>('.flame-analysis__number');
+    const refIndex = numbers.findIndex((n) => n === 'Illustrative reference (synthetic)199 kWheat 0.398 MJas the hood sees it: peak −1 %, heat −5 %');
+    const estIndex = numbers.findIndex((n) => n.startsWith('Estimate from flame volume'));
+    return refIndex === 2 && estIndex === 3 && cards[refIndex].title.includes('Peak and heat released of this reference.');
+  })(), numbers);
   check('key numbers: an estimate is compared with the hood like for like, as the hood sees it',
     numbers.includes('Estimate from flame volume111 kWheat 0.204 MJas the hood sees it: peak −50 %, heat −36 %'), numbers);
+  check('the HRR plot orders measured, reference, estimates and draws the reference in --plot-primary with dash 1.5 2.5', (() => {
+    const labels = $$('.flame-analysis__plot[data-plot="hrr"] .flame-analysis__legend th').map((t) => t.textContent!);
+    const paths = $$('.flame-analysis__plot[data-plot="hrr"] path');
+    return labels.join('|') === 'Hood (measured)|Illustrative reference (synthetic)|Estimate from flame volume|Estimate from flame surface area'
+      && paths.length === 4 && paths[1].getAttribute('stroke') === 'var(--plot-primary)'
+      && paths[1].getAttribute('stroke-dasharray') === '1.5 2.5';
+  })(), $$('.flame-analysis__plot[data-plot="hrr"] .flame-analysis__legend th').map((t) => t.textContent));
   check('a loaded board offers another folder', !!$<HTMLElement>('.flame-analysis__another') && !$<HTMLElement>('.flame-analysis__another')!.hidden);
   check('plot lines are clipped to their plot area', $$('.flame-analysis__plot-svg').every((svg) => {
     const clip = svg.querySelector('clipPath'), paths = [...svg.querySelectorAll('path')];
@@ -97,13 +110,78 @@ export async function checkFlameAnalysis(workspace: FlameAnalysisWorkspace): Pro
   press('.flame-analysis__hull-toggle');
   // The share is measured once the clock rests on an instant, a moment after the picture.
   const measured = (count: number) => (): boolean => caption().length === count && caption().every((c) => /\d %/.test(c));
-  await wait(measured(3), 'hull check captions');
+  await wait(measured(4), 'RGB and IR hull check captions');
   // Independent scanline masks in flame-analysis-coverage.test.ts predict these
   // rounded E1 values. They remain 100/100/100 at this key moment under the new
   // physical rectangles; the R14 pinhole below exposes the former inflation.
   const expectedCoverage = [100, 100, 100];
   check('E1 quantitative cube-rectangle coverage at Largest flame: camA 100 %, camB 100 %, camC 100 %',
-    caption().every((c, i) => c === `3-D flame covers ${expectedCoverage[i]} % of the outline`), caption());
+    caption().slice(0, 3).every((c, i) => c === `3-D flame covers ${expectedCoverage[i]} % of the outline`), caption());
+  const irTile = $<HTMLElement>('[data-thermal=ir]')!;
+  const irCanvas = irTile.querySelector('canvas')!;
+  const irSummary = () => text('[data-thermal=ir] .flame-analysis__thermal-summary');
+  check('IR scale in Celsius and a held picture with its own time and peak', irCanvas.width === 240 && irCanvas.height === 320
+    && text('[data-thermal=ir] .flame-analysis__thermal-ticks').includes('3007001100 °C')
+    && irSummary().includes('+1.0 s') && irSummary().includes('°C'), irTile.textContent);
+  const readout = irTile.querySelector('.flame-analysis__thermal-readout')!;
+  const box = irCanvas.getBoundingClientRect();
+  irCanvas.dispatchEvent(new PointerEvent('pointermove', { clientX: box.left + box.width * 0.8, clientY: box.top + box.height * 0.5 }));
+  check('hover samples the cold scene against the calibrated range', readout.textContent === 'below 250 °C', readout.textContent);
+
+  // Locate the thermal ramp independently in the decoded PNG, then check its image
+  // above the captions for both the cold grey scene and hot scalar pixels.
+  press('.flame-analysis__hull-toggle');
+  outline.click();
+  const pngIR = await createImageBitmap(await workspace.exportPng(1280));
+  const probe = document.createElement('canvas'); probe.width = pngIR.width; probe.height = pngIR.height;
+  const g = probe.getContext('2d')!;
+  g.drawImage(pngIR, 0, 0); pngIR.close();
+  const pixels = g.getImageData(0, 0, probe.width, probe.height).data;
+  let rampX = -1, rampY = -1;
+  for (let y = 110; y < 345 && rampX < 0; y++) for (let x = 330; x < 730; x++) {
+    const n = (y * probe.width + x) * 4;
+    if (pixels[n] < 3 && pixels[n + 1] < 3 && pixels[n + 2] >= 123 && pixels[n + 2] <= 143
+        && pixels[n + 4 * 9 + 2] > pixels[n + 2] + 35) { rampX = x; rampY = y; break; }
+  }
+  const irCounts = (data: Uint8ClampedArray) => {
+    let cold = 0, hot = 0;
+    if (rampX >= 0) for (let y = Math.max(104, rampY - 190); y < rampY - 46; y++) for (let x = rampX; x < rampX + 90; x++) {
+      const i = (y * probe.width + x) * 4, [r, green, b] = data.subarray(i, i + 3);
+      if (r === green && green === b && r > 40 && r < 105) cold++;
+      if (r > 115 && green < 115 && b < 40) hot++;
+    }
+    return { cold, hot };
+  };
+  const { cold, hot } = irCounts(pixels);
+  check('the saved PNG contains the thermal picture and its scale', cold > 80 && hot > 8, { rampX, rampY, cold, hot });
+  const clip = await workspace.exportVideo({ layout: 'board', width: 1280, from: 101.4, to: 101.6, speed: 1 });
+  const replay = document.createElement('video');
+  replay.muted = true;
+  const url = URL.createObjectURL(clip);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      replay.onloadeddata = () => resolve(); replay.onerror = () => reject(Error('IR clip decode'));
+      replay.src = url;
+    });
+    const hotCount = () => {
+      g.drawImage(replay, 0, 0);
+      return irCounts(g.getImageData(0, 0, probe.width, probe.height).data).hot;
+    };
+    const beforeClosure = hotCount();
+    await new Promise<void>(resolve => { replay.onseeked = () => resolve(); replay.currentTime = 0.18; });
+    const duringClosure = hotCount();
+    check('the exported MP4 holds the IR flame and clears it at the shutter gap',
+      beforeClosure > 8 && duringClosure === 0, { beforeClosure, duringClosure });
+  } finally { URL.revokeObjectURL(url); }
+  press('.flame-analysis__hull-toggle');
+  outline.click();
+  const seekIR = (workspace as unknown as { seekIndex(i: number): void });
+  seekIR.seekIndex(20); // +1.5 s, the first clock instant after the held picture expires
+  check('a shutter gap clears the image, readout, coverage and timestamp', irCanvas.hidden
+    && !irSummary() && !readout.textContent && !caption()[3] && text('.flame-analysis__thermal-missing') === 'No IR picture');
+  seekIR.seekIndex(25);
+  await wait(() => !irCanvas.hidden && irSummary().includes('+2.0 s'), 'IR image after the shutter reopens');
+  $$<HTMLButtonElement>('.flame-analysis__moments button').find(b => b.textContent === 'Largest flame')!.click();
   const r14 = { transform: { position_m: [0, 0, 0] }, camera: { resolution_px: [200, 200], sensor_mm: [2, 4], focalLength_mm: 10 } } as CameraObject;
   const r14Coverage = coverage([Float32Array.from([93.5, 93.5, 105.5, 93.5, 105.5, 105.5, 93.5, 105.5])], projectHull(r14, [0, 0, -10], 0.1));
   check('R14 coverage is about 35.07 %, independent of the enlarged display square',
@@ -121,15 +199,18 @@ export async function checkFlameAnalysis(workspace: FlameAnalysisWorkspace): Pro
   press('.flame-analysis__transport button[aria-label="Last frame (End)"]');
   const heatValues = (): number[] => $$<HTMLElement>('.flame-analysis__plot[data-plot="hrr"] .flame-analysis__value').map((e) => Number(e.textContent));
   check('E1 final plotted heat equals raw key-number heat per series',
-    heatValues().every((v, i) => Math.abs(v - [0.146585, 0.2043165, 0.214543][i]) < 0.0001), heatValues());
+    heatValues().length === 4 && heatValues().every((v, i) => Math.abs(v - [0.146585, 0.39768375, 0.2043165, 0.214543][i]) < 0.0001), heatValues());
   press('.flame-analysis__heat[data-mode="rate"]');
   const toggles = (): HTMLButtonElement[] => $$<HTMLButtonElement>('.flame-analysis__charts .flame-analysis__toggle');
   toggles().find((b) => b.textContent === 'As the hood sees it')!.click();
   const legend = (): string[] => $$('.flame-analysis__legend th').map((t) => t.textContent!);
-  check('As the hood sees it relabels the estimates', legend().filter((l) => l.endsWith(', as the hood sees it')).length === 2, legend());
+  check('As the hood sees it relabels the reference and estimates',
+    legend().includes('Illustrative reference (synthetic), as the hood sees it')
+    && legend().filter((l) => l.endsWith(', as the hood sees it')).length === 3, legend());
   press('.flame-analysis__heat[data-mode="heat"]');
-  check('Heat released retains the hood-response label and integrates the filtered estimates',
-    legend().filter((l) => l.endsWith(', as the hood sees it')).length === 2 && Math.abs(heatValues()[1] - 0.0942522732) < 0.0001,
+  check('Heat released retains the hood-response label and integrates the filtered reference and estimates',
+    legend().filter((l) => l.endsWith(', as the hood sees it')).length === 3
+    && Math.abs(heatValues()[1] - 0.1385559594) < 0.0001 && Math.abs(heatValues()[2] - 0.0942522732) < 0.0001,
     [legend(), heatValues()]);
   press('.flame-analysis__heat[data-mode="rate"]');
   toggles().find((b) => b.textContent === 'Heskestad height')!.click();
@@ -197,7 +278,7 @@ export async function checkFlameAnalysis(workspace: FlameAnalysisWorkspace): Pro
       bands: [...svg.querySelectorAll('.flame-analysis__band')].every((b) => b.getAttribute('clip-path') === `url(#${rect.parentElement!.id})`),
     };
   });
-  await wait(() => $$('.flame-analysis__plot-svg').length === 4, 'plots before Draw as it plays');
+  await wait(() => $$('.flame-analysis__plot-svg').length === 5, 'plots before Draw as it plays');
   check('Draw as it plays is on by default: every plot ends its lines and bands at the cursor',
     reveal.getAttribute('aria-pressed') === 'true' && plotEnds().every((p) => Math.abs(p.clip - p.cursor) < 0.5 && p.bands), plotEnds());
   feedback.seekIndex(0);
@@ -229,13 +310,13 @@ export async function checkFlameAnalysis(workspace: FlameAnalysisWorkspace): Pro
   };
   const revealedExport = await exportedRight();
   reveal.click();
-  await wait(() => $$('.flame-analysis__plot-svg').length === 4 && plotEnds().every((p) => Math.abs(p.clip - p.full) < 0.5), 'whole plots');
+  await wait(() => $$('.flame-analysis__plot-svg').length === 5 && plotEnds().every((p) => Math.abs(p.clip - p.full) < 0.5), 'whole plots');
   check('Draw as it plays off: every plot is whole again, and the choice is remembered',
     reveal.getAttribute('aria-pressed') === 'false' && JSON.parse(localStorage.getItem('fire-test-plan.flame-analysis.view')!).reveal === false);
   const wholeExport = await exportedRight();
   check('the exported plots draw as it plays too', wholeExport > 200 && revealedExport * 4 < wholeExport, [revealedExport, wholeExport]);
   $<HTMLButtonElement>('.flame-analysis__reveal')!.click();
-  await wait(() => $$('.flame-analysis__plot-svg').length === 4, 'plots drawn as it plays again');
+  await wait(() => $$('.flame-analysis__plot-svg').length === 5, 'plots drawn as it plays again');
 
   // The fire's label hangs under its rim, below the flame rising from it, here and in the export.
   const fireLabel = (() => {
@@ -256,20 +337,26 @@ export async function checkFlameAnalysis(workspace: FlameAnalysisWorkspace): Pro
   const plotsToggle = $<HTMLButtonElement>('.flame-analysis__plots-toggle')!;
   const area = (r: DOMRect): number => r.width * r.height;
   const sceneBefore = $('.flame-analysis__scene-host')!.getBoundingClientRect();
-  const framesBefore = $$('.flame-analysis__tile-open').map((t) => t.getBoundingClientRect().height);
+  // Each picture's drawn height (with an IR camera, a canvas fills its box with object-fit: contain).
+  const drawnHeight = (c: HTMLCanvasElement): number => {
+    const b = c.getBoundingClientRect();
+    return c.height * Math.min(b.width / c.width, b.height / c.height);
+  };
+  const framesBefore = $$<HTMLCanvasElement>('.flame-analysis__picture').map(drawnHeight);
   check('the header offers the plots, shown', !plotsToggle.hidden && plotsToggle.getAttribute('aria-pressed') === 'true');
   plotsToggle.click();
   await wait(() => !!$('.flame-analysis__tiles--packed'), 'pictures packed');
   await frame();
   const left = $('.flame-analysis__left')!.getBoundingClientRect(), cams = $('.flame-analysis__cameras')!.getBoundingClientRect();
   const sceneAfter = $('.flame-analysis__scene-host')!.getBoundingClientRect();
-  const framesAfter = $$('.flame-analysis__tile-open').map((t) => t.getBoundingClientRect().height);
+  const framesAfter = $$<HTMLCanvasElement>('.flame-analysis__picture').map(drawnHeight);
   check('Plots off: the plots are hidden and the pictures stand beside the 3-D view, in a column no wider than they need',
     plotsToggle.getAttribute('aria-pressed') === 'false' && getComputedStyle($('.flame-analysis__charts')!).display === 'none'
     && cams.right < sceneAfter.left && Math.abs(cams.top - left.top) < 2 && cams.width < 0.56 * left.width,
     { cams: [cams.left, cams.width], scene: [sceneAfter.left, sceneAfter.width], left: left.width });
   check('Plots off: the pictures are one height and larger, and the 3-D view is larger',
-    Math.max(...framesAfter) - Math.min(...framesAfter) < 1.5 && framesAfter[0] > Math.max(...framesBefore)
+    // Drawn heights: a picture limited by its tile's width loses up to 2 px to the tile's frame.
+    Math.max(...framesAfter) - Math.min(...framesAfter) < 3 && framesAfter[0] > Math.max(...framesBefore)
     && area(sceneAfter) > 1.5 * area(sceneBefore), { framesBefore, framesAfter, sceneBefore: area(sceneBefore), sceneAfter: area(sceneAfter) });
   check('Plots off: the choice is remembered', JSON.parse(localStorage.getItem('fire-test-plan.flame-analysis.view')!).plots === false);
   $<HTMLButtonElement>('.flame-analysis__export button')!.click();
@@ -278,7 +365,7 @@ export async function checkFlameAnalysis(workspace: FlameAnalysisWorkspace): Pro
   $('.flame-analysis__export-panel')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   await wait(() => !$('.flame-analysis__export-panel'), 'export panel closes after the layout check');
   $<HTMLButtonElement>('.flame-analysis__step[data-step=hrr]')!.click();
-  await wait(() => !$('.flame-analysis__tiles--packed') && $$('.flame-analysis__plot-svg').length === 4, 'the HRR step brings the plots back');
+  await wait(() => !$('.flame-analysis__tiles--packed') && $$('.flame-analysis__plot-svg').length === 5, 'the HRR step brings the plots back');
   check('the heat release rate step brings the plots back to explain them',
     plotsToggle.getAttribute('aria-pressed') === 'true' && getComputedStyle($('.flame-analysis__charts')!).display !== 'none'
     && !!$('[data-plot=hrr].flame-analysis--pointed'));
@@ -531,10 +618,63 @@ export async function checkFlameAnalysis(workspace: FlameAnalysisWorkspace): Pro
     return bytes;
   } };
   await workspace.load(second);
-  await wait(() => $$('.flame-analysis__tile').length === 3 && painted(), 'second folder');
+  await wait(() => $$('.flame-analysis__tile').length === 4 && painted(), 'second folder');
   check('another folder brings its own site and camera names into the 3-D view',
     siteLabels().filter((l) => l.startsWith('Second ')).length === 3 && site.children.length === objectsBefore - 1,
     [siteLabels(), site.children.length, objectsBefore]);
+
+  // The IR close-up: E1 given close-ups (its display pictures, whole) so Close-up is on.
+  // E1's IR outlines span x 92-144, y 0-185 of 240 x 320; with a 40 px margin (an eighth of
+  // 320) the close-up is x 52-184, y 0-225.
+  const withCloseups: AnalysisSource = { ...source, close() {}, read: async (path) => {
+    const data = await source.read(path);
+    if (path !== 'E1/event.json') return data;
+    const manifest = json(data);
+    manifest.files.closeup = manifest.files.display;
+    for (const id of manifest.cameras) {
+      const image = manifest.images[id];
+      image.closeup = { rect_px: [0, 0, image.size_px[0], image.size_px[1]], display_px: image.display_px };
+    }
+    return bytesOf(manifest);
+  } };
+  await workspace.load(withCloseups);
+  await wait(() => $$('.flame-analysis__tile').length === 4 && painted(), 'E1 with close-ups');
+  const pictureMode = (label: string): HTMLButtonElement => $$<HTMLButtonElement>('.flame-analysis__cameras .flame-analysis__group button')
+    .find((b) => b.textContent === label)!;
+  check('Close-up is on for a folder with close-ups', !pictureMode('Close-up').disabled && pictureMode('Close-up').getAttribute('aria-pressed') === 'true');
+  (workspace as unknown as { seekIndex(i: number): void }).seekIndex(25); // +2.0 s: an IR exposure
+  const irShown = (): HTMLCanvasElement => $<HTMLCanvasElement>('[data-thermal=ir] canvas')!;
+  await wait(() => !irShown().hidden && irShown().width === 133 && irShown().height === 226, 'the IR close-up');
+  check('the IR close-up is the event-wide hot region plus an eighth of the picture', irShown().width === 133 && irShown().height === 226,
+    [irShown().width, irShown().height]);
+  const irReadout = (): string => text('[data-thermal=ir] .flame-analysis__thermal-readout');
+  // Point at picture pixel (x, y), wherever the tile's picture starts in the picture; the
+  // canvas fills its box with object-fit: contain, so the picture may be letterboxed in it.
+  const pointAt = (x: number, y: number, origin: [number, number]): string => {
+    const c = irShown(), b = c.getBoundingClientRect(), k = Math.min(b.width / c.width, b.height / c.height);
+    const left = b.left + (b.width - c.width * k) / 2, top = b.top + (b.height - c.height * k) / 2;
+    c.dispatchEvent(new PointerEvent('pointermove', {
+      clientX: left + (x - origin[0] + 0.5) * k, clientY: top + (y - origin[1] + 0.5) * k,
+    }));
+    return irReadout();
+  };
+  const inCloseup = pointAt(118, 120, [52, 0]);
+  // The size each picture is drawn at (an IR canvas fills its box with object-fit: contain).
+  const pictures = (): { width: number; height: number }[] => $$<HTMLCanvasElement>('.flame-analysis__picture').map((c) => {
+    const b = c.getBoundingClientRect(), k = Math.min(b.width / c.width, b.height / c.height);
+    return { width: c.width * k, height: c.height * k };
+  });
+  const closeupBoxes = pictures();
+  pictureMode('Whole picture').click();
+  await wait(() => !irShown().hidden && irShown().width === 240 && irShown().height === 320, 'the whole IR picture');
+  const inWhole = pointAt(118, 120, [0, 0]);
+  check('the pointer reads the same picture pixel in the close-up and the whole picture',
+    /°C/.test(inCloseup) && inCloseup === inWhole && pointAt(66, 120, [0, 0]) !== inWhole, [inCloseup, inWhole, irReadout()]);
+  const tallestCamera = Math.max(...closeupBoxes.slice(0, 3).map((b) => b.height));
+  check('in the shared row the upright IR picture is drawn no shorter than the camera pictures and at most a quarter taller',
+    closeupBoxes[3].height >= tallestCamera - 1 && closeupBoxes[3].height <= 1.25 * tallestCamera + 1,
+    closeupBoxes.map((b) => [Math.round(b.width), Math.round(b.height)]));
+  pictureMode('Close-up').click();
 
   // Eight cameras, the most the format allows: the tiles keep the clock's instant.
   const ids = Array.from({ length: 8 }, (_, i) => `cam${i + 1}`);
@@ -549,6 +689,7 @@ export async function checkFlameAnalysis(workspace: FlameAnalysisWorkspace): Pro
     }
     if (path === 'E1/event.json') {
       const manifest = json(data);
+      delete manifest.thermal; // this fixture exercises eight RGB cameras
       manifest.cameras = ids;
       manifest.images = Object.fromEntries(ids.map((id) => [id, manifest.images.camA]));
       return bytesOf(manifest);

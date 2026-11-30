@@ -28,8 +28,10 @@ import json
 import math
 import os
 import re
+import zipfile
+import zlib
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, BinaryIO, Union, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -41,8 +43,15 @@ EVENT_FORMAT = "fireplan-flame-event"
 OUTLINES_FORMAT = "fireplan-flame-outlines"
 VERSION = "1.0.0"
 #: Event manifests: 1.1 adds files.mesh and series[].responseTime_s. A file
-#: declares the lowest version its contents need. 1.2 adds heat flux and object links.
-EVENT_VERSIONS = ("1.0.0", "1.1.0", "1.2.0")
+#: declares the lowest version its contents need. 1.2 adds heat flux and object
+#: links; 1.3 adds thermal cameras and radiant power; 1.4 adds the reference HRR role.
+EVENT_VERSIONS = ("1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0")
+
+
+def event_version_at_least(version: Any, minimum: str) -> bool:
+    """True when `version` is a known event version at or above `minimum`."""
+    return isinstance(version, str) and version in EVENT_VERSIONS and EVENT_VERSIONS.index(version) >= EVENT_VERSIONS.index(minimum)
+
 
 #: The steps of the explanation, in the order the board shows them.
 STEP_IDS = ("cameras", "frames", "segmentation", "reconstruction", "size", "hrr", "limitations")
@@ -52,6 +61,8 @@ _SCHEMA_FILES = {
     (EVENT_FORMAT, "1.0.0"): "flame-event-1.0.0.schema.json",
     (EVENT_FORMAT, "1.1.0"): "flame-event-1.1.0.schema.json",
     (EVENT_FORMAT, "1.2.0"): "flame-event-1.2.0.schema.json",
+    (EVENT_FORMAT, "1.3.0"): "flame-event-1.3.0.schema.json",
+    (EVENT_FORMAT, "1.4.0"): "flame-event-1.4.0.schema.json",
     (OUTLINES_FORMAT, "1.0.0"): "flame-outlines-1.0.0.schema.json",
 }
 
@@ -59,7 +70,7 @@ _TEMPLATE_FIELD = re.compile(r"\{([a-z]+)\}")
 
 
 class FlameAnalysisError(Exception):
-    """A folder, manifest or data file that cannot be read as format 1.0 through 1.2."""
+    """A folder, manifest or data file that cannot be read as format 1.0 through 1.4."""
 
 
 class _SeriesTimeError(FlameAnalysisError):
@@ -290,8 +301,8 @@ def read_series_csv(path: str, time_column: str, value_column: str) -> Tuple[np.
 class Series:
     id: str
     label: Any
-    role: str          # measured | reconstructed | estimated
-    quantity: str      # hrr | volume | area | height | heatFlux
+    role: str          # measured | reconstructed | estimated | reference
+    quantity: str      # hrr | volume | area | height | heatFlux | radiantPower
     unit: str          # kW | m3 | m2 | m | kW/m2
     file: str
     time: str
@@ -357,18 +368,25 @@ class FlameEvent:
 
     def outlines(self, cam: str) -> List[List[np.ndarray]]:
         """For each instant, the flame's rings in this camera as (k, 2) pixel arrays."""
-        path = self.file("outlines", cam=cam)
+        thermal = next((c for c in self.data.get("thermal", []) if c["camera"] == cam), None)
+        if thermal:
+            if "outlines" not in thermal["files"]:
+                raise FlameAnalysisError("{}: no thermal outlines".format(cam))
+            path = _inside(self.analysis.folder, self.folder, thermal["files"]["outlines"])
+            size, count = thermal["size_px"], len(thermal["instants"]["t_s"])
+        else:
+            path = self.file("outlines", cam=cam)
+            size, count = self.data["images"].get(cam, {}).get("size_px"), len(self.stems)
         data = _read_json(path)
         _validate(OUTLINES_FORMAT, data, path)
         if data["camera"] != cam:
             raise FlameAnalysisError("{}: holds camera {!r}, not {!r}".format(path, data["camera"], cam))
-        image = self.data["images"].get(cam)
-        if image is None or data["size_px"] != image["size_px"]:
+        if data["size_px"] != size:
             raise FlameAnalysisError("{}: size_px does not equal images.{}.size_px".format(path, cam))
         rings = data["outlines"]
-        if len(rings) != len(self.stems):
+        if len(rings) != count:
             raise FlameAnalysisError("{}: {} instants, the event has {}".format(
-                path, len(rings), len(self.stems)))
+                path, len(rings), count))
         out = []
         for i, instant in enumerate(rings):
             parsed = []
@@ -453,6 +471,49 @@ class FlameEvent:
                     add("warning", "image-size",
                         "{}: pictures are {} x {} px, the site plan's camera {} x {}: the 3-D "
                         "flame cannot be drawn over them".format(cam, size[0], size[1], *plan_cam.resolution))
+
+        seen_thermal = set()
+        for thermal in self.data.get("thermal", []):
+            cam = thermal["camera"]
+            if cam not in known:
+                add("error", "thermal-camera-missing", "{}: camera missing from analysis.json".format(cam))
+            if cam in self.cameras:
+                add("error", "thermal-camera-is-event-camera", "{}: also an event camera".format(cam))
+            if cam in seen_thermal:
+                add("error", "thermal-camera-duplicate", "{}: repeated thermal camera".format(cam))
+            seen_thermal.add(cam)
+            times, stems = thermal["instants"]["t_s"], thermal["instants"]["stem"]
+            if len(times) != len(stems) or any(b <= a for a, b in zip(times, times[1:])):
+                add("error", "thermal-instants", "{}: times must increase with one stem per time".format(cam))
+            if any(i >= len(times) for i in thermal.get("quality", {}).get("outsideFrame", [])):
+                add("error", "thermal-quality-index", "{}: outsideFrame index beyond thermal instants".format(cam))
+            display = thermal["display"]
+            if display["max_C"] <= display["min_C"] or ("greyFrom_C" in display and display["greyFrom_C"] >= display["min_C"]):
+                add("error", "thermal-display", "{}: temperature scale must increase".format(cam))
+            if "range_C" in thermal and thermal["range_C"][0] >= thermal["range_C"][1]:
+                add("error", "thermal-range", "{}: calibrated range must increase".format(cam))
+            size = thermal["size_px"]
+            plan_cam = plan.cameras.get(known.get(cam, {}).get("planCameraId")) if plan is not None else None
+            if plan_cam and tuple(size) != tuple(plan_cam.resolution):
+                add("warning", "thermal-size", "{}: picture size differs from plan resolution; hull unavailable".format(cam))
+            for stem in stems:
+                try:
+                    path = _inside(self.analysis.folder, self.folder, fill_template(thermal["files"]["temperature"], stem=stem))
+                    if not os.path.isfile(path):
+                        add("error", "thermal-file-missing", "{}: missing".format(path))
+                    elif deep:
+                        read_thermal_npz(path, size)
+                except FlameAnalysisError as exc:
+                    add("error", "thermal-file", str(exc))
+            if "outlines" in thermal["files"]:
+                try:
+                    path = _inside(self.analysis.folder, self.folder, thermal["files"]["outlines"])
+                    if not os.path.isfile(path):
+                        add("error", "thermal-file-missing", "{}: missing".format(path))
+                    elif deep:
+                        self.outlines(cam)
+                except FlameAnalysisError as exc:
+                    add("error", "thermal-outlines", str(exc))
 
         objects = {obj.id: obj for obj in plan.objects} if plan is not None else {}
         seen = set()
@@ -545,6 +606,36 @@ _PLY_HEADER = (
     "property float x\nproperty float y\nproperty float z\n"
     "element face {f}\nproperty list uchar int vertex_indices\nend_header\n"
 )
+
+
+def write_thermal_npz(path: Union[str, os.PathLike, BinaryIO], kelvin: np.ndarray) -> None:
+    """Save a (height, width) Kelvin image in decikelvin. Zero is reserved for missing pixels."""
+    values = np.asarray(kelvin, dtype=np.float64)
+    if values.ndim != 2 or not all(values.shape):
+        raise FlameAnalysisError("{}: expected a nonempty two-dimensional Kelvin array".format(path))
+    rounded = np.rint(np.clip(values, 0.1, 6553.5) * 10)
+    data = np.where(np.isnan(values), 0, rounded).astype("<u2")
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        with archive.open("temperature_dK.npy", "w") as member:
+            np.lib.format.write_array(member, data, allow_pickle=False)
+
+
+def read_thermal_npz(path: str, size_px: Sequence[int]) -> np.ndarray:
+    """Read the recorded uint16 decikelvin array in picture coordinates."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            members = archive.infolist()
+            if len(members) != 1 or members[0].filename != "temperature_dK.npy":
+                raise ValueError("expected exactly temperature_dK.npy")
+            if members[0].compress_type not in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED):
+                raise ValueError("expected stored or deflated member")
+            with archive.open(members[0]) as member:
+                a = np.lib.format.read_array(member, allow_pickle=False)
+                if a.dtype.kind != "u" or a.itemsize != 2 or a.shape != tuple(reversed(size_px)) or member.read(1):
+                    raise ValueError("expected uint16 temperature_dK of shape {}".format(tuple(reversed(size_px))))
+                return a
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile, zlib.error, RuntimeError) as exc:
+        raise FlameAnalysisError("{}: {}".format(path, exc)) from exc
 
 
 def write_mesh(path: str, vertices: np.ndarray, faces: np.ndarray) -> None:

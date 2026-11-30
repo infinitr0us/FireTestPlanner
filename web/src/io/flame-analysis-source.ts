@@ -9,8 +9,8 @@
 
 import * as i18n from '../ui/i18n';
 import { checkEvent, fillTemplate, FlameAnalysisError, joinPath, parseOutlines,
-  type AnalysisManifest, type EventManifest, type Series } from '../core/flame-analysis';
-import { readFrameVoxelSize } from '../core/flame';
+  type AnalysisManifest, type EventManifest, type Series, type Size } from '../core/flame-analysis';
+import { listZip, parseNpy, readFrameVoxelSize } from '../core/flame';
 import { closeShellAnalysis, readShellAnalysisFile, type OpenedAnalysis } from './files';
 
 export interface AnalysisSource {
@@ -29,6 +29,27 @@ function decodeText(bytes: Uint8Array, path: string): string {
 
 export const readText = async (source: AnalysisSource, path: string): Promise<string> =>
   decodeText(await source.read(path), path);
+
+/** Decode a radiometric picture to row-major pixel order, preserving the recorded bits. */
+export async function readTemperature(source: AnalysisSource, path: string, [width, height]: Size): Promise<Uint16Array> {
+  try {
+    const entries = listZip(await source.read(path), true);
+    const member = entries.get('temperature_dK.npy');
+    if (entries.size !== 1 || !member) throw new Error(i18n.t("expected exactly one temperature_dK array"));
+    const a = parseNpy(await member.extract());
+    if (!['<u2', '>u2'].includes(a.dtype) || a.shape.length !== 2 || a.shape[0] !== height || a.shape[1] !== width
+        || a.data.byteLength !== width * height * 2) throw new Error(i18n.t("expected a uint16 temperature picture of {w} × {h} pixels", { w: width, h: height }));
+    if (a.dtype === '<u2' && !a.fortranOrder) return new Uint16Array(a.data.buffer, a.data.byteOffset, width * height);
+    const out = new Uint16Array(width * height);
+    const view = new DataView(a.data.buffer, a.data.byteOffset, a.data.byteLength);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      out[y * width + x] = view.getUint16(2 * (a.fortranOrder ? x * height + y : y * width + x), a.dtype === '<u2');
+    }
+    return out;
+  } catch (error) {
+    throw new FlameAnalysisError(`${path}: ${(error as Error).message}`);
+  }
+}
 
 /** Run the semantic check and enforce file metadata at the existing read boundary.
  * Local to one event selection; no global state or extra file reads. */

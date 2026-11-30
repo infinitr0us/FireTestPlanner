@@ -24,6 +24,13 @@ readers also directly test missing objects, objects of another type, two series
 sharing a gauge and a series without an object. The TypeScript corpus runner
 checks object references after reading the site plan, separately from parsing.
 
+Eight event 1.4 cases bring the total to 75: `v14_reference_hrr` accepts a
+`reference` heat release rate series; `v13_reference_hrr` refuses `reference`
+before 1.4; `v14_reference_heat_flux`, `v14_reference_radiant_power`,
+`v14_reference_volume`, `v14_reference_area` and `v14_reference_height` refuse
+`reference` on every other quantity; and `v14_reference_response_time` refuses
+`responseTime_s` on a reference.
+
 `meshes.json` covers the 17 original PLY variants, three outputs from the old
 writer probes, two header boundary cases, and five strict-header cases (BOM,
 Unicode, element order and numeric syntax). The old writer's fractional-index

@@ -24,7 +24,7 @@ the feature:
 | Instrument/measurement colors | `core/visual.ts`, consumed by plan and results |
 | Plan object colors and camera modalities | `core/plan.ts`: `TYPE_COLORS`, `MODALITY_COLORS`, `objectColor` |
 | Results quantity families and symbols | `core/fds-devices.ts`, preserving the recorded quantity |
-| Results scalar colour scale | `scene/fds-results.ts`: the shader's `ramp`, and `resultRampRgb` for anything drawn outside it (the PNG colour bar); `.fds-results__ramp` shows the same five stops |
+| Results scalar colour scale | `scene/fds-results.ts`: the shader's `ramp`, and `resultRampRgb` for anything drawn outside it (the PNG colour bar, radiometric camera tiles and their export); `.fds-results__ramp` shows the same five stops |
 | Playback controls and shortcuts | `ui/transport.ts`; speeds from `state/playhead.ts` |
 | HRR curve readout in inspector, drawing and import preview | `core/hrr.ts`: `curveSummary` |
 | Making a curve in the inspector, and its sparkline | `ui/hrr-curve-editor.ts`, with `ui/hrr-curve-model.ts` |
@@ -35,7 +35,8 @@ the feature:
 | Plot dashes, bead ramp, ticks and time axis | `ui/plot-svg.ts` |
 | Flame outline over a camera picture | `--flame-outline` in `styles.css`, drawn by `drawOutline` in `ui/flame-analysis-cameras.ts` |
 | Hull check over a camera picture, and its coverage | `--hull-check` in `styles.css`, drawn by `drawHull` and measured by `coverage` in `ui/flame-analysis-cameras.ts` |
-| Flame analysis line roles (measured, estimated, reconstructed, predicted) | `colourOf` and `dashOf` in `ui/flame-analysis-plots.ts`, shared by the board and its video |
+| IR picture close-up and its height in the camera row | `thermalCloseup` in `ui/flame-analysis-thermal.ts`; `rowHeights` in `ui/flame-analysis-cameras.ts`, shared by the board and its export |
+| Flame analysis line roles (measured, reference, estimated, reconstructed, predicted) | `colourOf` and `dashOf` in `ui/flame-analysis-plots.ts`, shared by the board and its video |
 | Flame analysis board speeds | `ANALYSIS_SPEEDS` in `state/playhead.ts` |
 
 Reuse those definitions rather than copying their current values into a new
@@ -357,7 +358,11 @@ regressions cover it separately from native dialogs.
 **The flame analysis board** (`ui/flame-analysis*.ts`) is a full-window workspace
 like the results: its own scene, clock and file session, the shared transport and
 buttons, and the editor's builders for the site. Its plots follow the instrument
-plots: measured solid in `--plot-primary`; an *estimated* series (a heat release rate
+plots: measured solid in `--plot-primary`; a *reference* heat release rate (event 1.4)
+takes `--plot-primary` at the measured stroke width, continues the measured dash
+family after the plot's measured lines (never solid), sits between measured and
+estimated lines, follows "As the hood sees it", and gets its own key-number card
+between the hood and the estimates; an *estimated* series (a heat release rate
 the analysis derived from the flame) takes the simulated family, `--plot-secondary`
 dashed, because it is a model's output rather than a measurement; the 10 Hz samples
 of a reconstructed quantity are a thin line under their one-second mean. Instants a
@@ -367,8 +372,8 @@ under the plots. Key moments are dotted `--text-faint` lines labelled on the fir
 plot, to the right of the line or, where the label would run past the plot's edge, to
 its left; overlapping labels take the next row. At laptop size (1280 x 720, four
 cameras, four key moments, EN and FR) every plot stays on screen without scrolling but
-for a second row of the plot bar, which its toggles need there, and the heat flux
-gauges' row under the plots: a plot is as tall as
+for a second row of the plot bar, which its toggles need there, the heat flux
+gauges' row under the plots and a reference line's legend row (event 1.4): a plot is as tall as
 its legend and a minimum drawing area, and the playback bar keeps one row because the
 board's readout and slider may narrow (the step row may wrap). The team's screens are
 1920 x 1080 or larger, where the plot bar keeps one row.
@@ -397,6 +402,18 @@ scale so the gauges compare: measured solid in `--plot-primary`, each further re
 the measured family's next dash, labelled per record. No gauge is plotted at first;
 plotting one while the plots are hidden shows them. The export draws each gauge's
 reading at its frame's instant.
+**Thermal pictures** use the results scalar ramp for apparent temperature, with
+the delivered limits and a Celsius scale on the tile and in the export. Its close-up
+is the event's hot region plus a margin (`thermalCloseup`), and in the shared camera row
+an upright IR picture may stand up to a quarter taller than the camera pictures
+(`rowHeights`), so a portrait picture is not drawn smaller than its neighbours. Below the
+lower limit a neutral grey scale retains the cold scene. A missing pixel reveals
+the tile background. The caption gives the actual exposure time and peak, and a
+pointer reads the underlying pixel in either view. The thermal outline, projected
+hull, coverage caption and edge flag follow the exposure across a hold. A shutter
+gap has a text placeholder. Radiant power has its own kW axis with the board's
+measured and estimated line styles.
+
 The flame outline over a camera picture is `--flame-outline`, stroked with a
 light even-odd fill, kept apart from the accent and every instrument colour. The hull
 check draws the 3-D flame through the camera as `--hull-check` squares, a second data
@@ -474,7 +491,10 @@ returns it to Export on close. During encoding only Cancel remains enabled;
 Escape cancels. Event changes, board closure and language changes abort and await
 the running composition before replacing its resources. PNG and video restore
 the live scene to the board's current instant on completion, cancellation or error.
-The composition reserves camera-caption rows and space below plots at both export
+The composition lays each plot's legend out once for the event, every entry as wide as
+its widest reading, so neither legends nor curves move during a video; each plot is as
+tall as its legend plus one drawing height shared by all, and a legend too long for its
+plot says how many entries it leaves out. The composition reserves camera-caption rows and space below plots at both export
 sizes: quality bands carry the board's text keys and tokens from `qualityKey` in
 `ui/flame-analysis-plots.ts`, and hull check carries each camera's coverage caption
 from `coverageCaption` in `ui/flame-analysis-cameras.ts`, even when the visible

@@ -3,7 +3,7 @@
 Run from the repository root: python tools/build_synthetic_flame_event.py
 Writes fixtures/flame-analysis/: a flame analysis folder (format 1.0, see
 docs/flame-analysis-board-design.md and CONVENTIONS.md section 13) with a small
-site, three calibrated cameras and two events. Nothing in it is measured: the flame
+site, three calibrated RGB cameras, one MWIR camera and two events. Nothing in it is measured: the flame
 is a seeded geometric shape, the pictures are rendered from it, the hood and the
 estimates are illustrative numbers with made-up coefficients. It exists so the
 board and its tests run on data that can be published.
@@ -21,19 +21,23 @@ board and its tests run on data that can be published.
   steps; the flame's colour depends on how much flame the ray crosses. The scene
   behind is flat-shaded boxes. PNG, written with zlib. The mask is "the ray met
   flame", and the outlines are traced from it (fireplan.flame_analysis).
+- IR (E1): a fourth, portrait pinhole views the same occupancy grid. A cooler plume
+  sits above the projected flame. Its 2 Hz exposures include one shutter closure.
+  The illustrative radiant-power estimate scales with projected hot area.
 - 3-D flame: the visual hull of the event's cameras, every grid cell whose centre
   projects (nearest pixel) inside every camera's mask. E1 uses all three cameras,
   E2 only camA and camB, so its hull is visibly fatter than its flame.
-- Meshes (event E1, format 1.2): the hull's smoothed surface by naive surface nets,
+- Meshes (event E1, format 1.4): the hull's smoothed surface by naive surface nets,
   on 6 cm cells so the committed files stay small.
   E2 stays format 1.0 (no meshes, no hood response time), so both versions are tested.
 - Series (seconds on the test clock "t_clock"): hull volume, exposed-face surface
   area and the flame top above the pan rim per instant; a hood record at 1 Hz, the
   true flame volume times 1800 kW/m3 passed through a first-order lag (35 % of the
   gap closed per second, one second of transport) plus a 3 kW baseline and a
-  little seeded noise; estimates from the hull volume (700 kW/m3) and area
-  (35 kW/m2) averaged over five instants. These coefficients are invented for the
-  test and are not anyone's method.
+  little seeded noise; an illustrative convective reference at 1 Hz for E1 (the
+  flame-side rate before the hood lag); estimates from the hull volume (700 kW/m3)
+  and area (35 kW/m2) averaged over five instants. These coefficients are invented
+  for the test and are not anyone's method.
 - Heat flux (E1 only): two water-cooled gauges face the fire at mid flame height.
   The near gauge is inside the flame close-up, the far gauge is 2.5 m away outside
   it. Three synthetic records at 1 Hz share a CSV, two on the near mount. A point
@@ -65,7 +69,7 @@ sys.path.insert(0, str(ROOT / "python"))
 from fireplan import Plan  # noqa: E402
 from fireplan._math import look_at_quat  # noqa: E402
 from fireplan.flame_analysis import (  # noqa: E402
-    dump_compact, outlines_document, trace_outlines, write_mesh)
+    dump_compact, outlines_document, trace_outlines, write_mesh, write_thermal_npz)
 
 _spec = importlib.util.spec_from_file_location("synthetic_flame", ROOT / "tools/build_synthetic_flame.py")
 _synthetic_flame = importlib.util.module_from_spec(_spec)
@@ -84,6 +88,7 @@ CAMERAS = [
     ("camA", "Front", (0.0, -3.0, 1.0), (0.0, 0.0, 0.85), (240, 180), 190.0, (2.5, -1.5)),
     ("camB", "Side", (3.1, 0.35, 1.15), (0.0, 0.0, 0.85), (240, 180), 190.0, (-3.0, 2.0)),
     ("camC", "Front left, high", (-1.9, -2.2, 2.3), (0.0, 0.0, 0.75), (135, 240), 160.0, (1.0, 3.5)),
+    ("ir", "IR", (-2.6, 0.7, 1.3), (0.0, 0.0, 0.65), (240, 320), 310.0, (0.0, -42.0)),
 ]
 
 FIRE_CENTRE = np.array([0.0, 0.0, 0.85])  # mid flame height above the 0.1 m rim
@@ -98,7 +103,7 @@ EVENTS = [
     ("E2", "Synthetic event 2", 160.0, ["camA", "camB"], (0.5, 1.2, 2.2), 0.7, -0.12, False),
 ]
 #: The synthetic hood closes 35 % of its gap each second: a first-order response time
-#: of -1 / ln(0.65) = 2.32 s, which event E1 (format 1.2) records.
+#: of -1 / ln(0.65) = 2.32 s, which event E1 (format 1.4) records.
 HOOD_RESPONSE_S = 2.3
 BEFORE, AFTER, DT = 0.5, 3.0, 0.1           # instants from onset - 0.5 s to onset + 3.0 s
 
@@ -115,7 +120,10 @@ def write_npz(path, voxels, voxel_size):
     """Keep identical decoded arrays without churning ZIP headers across Pythons."""
     buffer = io.BytesIO()
     _synthetic_flame.write_npz(buffer, voxels, voxel_size=voxel_size)
-    content = buffer.getvalue()
+    keep_npz(path, buffer.getvalue())
+
+
+def keep_npz(path, content):
     if path.exists():
         try:
             with zipfile.ZipFile(path) as kept, zipfile.ZipFile(io.BytesIO(content)) as fresh:
@@ -173,11 +181,11 @@ def site_plan():
             "transform": {"position_m": [float(v) for v in pos],
                           "rotation_quat": [round(float(v), 6) for v in quat],
                           "aimTarget_m": [float(v) for v in aim]},
-            "camera": {"modality": "RGB", "presetId": None, "resolution_px": [w, h],
+            "camera": {"modality": "MWIR" if cid == "ir" else "RGB", "presetId": None, "resolution_px": [w, h],
                        "sensor_mm": [w / 1000.0, h / 1000.0], "focalLength_mm": f / 1000.0,
                        "principalPoint_px": [(w - 1) / 2.0 + off[0], (h - 1) / 2.0 + off[1]],
                        "distortion": None, "intrinsicsSource": "calibrated",
-                       "spectralBand_um": None, "framerate_hz": 10},
+                       "spectralBand_um": None, "framerate_hz": 2 if cid == "ir" else 10},
             "mount": {"type": "tripod", "height_m": pos[2]},
             "recording": None,
         })
@@ -461,10 +469,35 @@ def build_event(root, plan, cameras, spec, rng):
     times = [round(onset - BEFORE + i * DT, 2) for i in range(n)]
     stems = ["t_{:07.2f}".format(t) for t in times]
     outlines = {c: [] for c in cam_ids}
+    thermal_times, thermal_stems, thermal_rings, thermal_edge, radiant = [], [], [], [], []
+    if eid == "E1":
+        ir = plan.cameras["ir"]
+        ir_background = background(ir)
     true_volume, hull_rows = [], []
     for i, (t, stem) in enumerate(zip(times, stems)):
         draws = rng.integers(-180, 181, size=GRID_N[2])
         occ = flame_grid(round(t - onset, 2), shape, peak, lean, draws)
+        if eid == "E1" and i % 5 == 0:
+            if t == onset + 1.5:  # shutter closed: missing sample also breaks the power line
+                radiant.append([num(t), ""])
+            else:
+                rgb, hot = render(ir, occ, ir_background)
+                ambient = 15.0 + ir_background[:, :, 0].astype(float) / 12
+                temperature = ambient.copy()
+                # The projected flame heats a plume just above it.
+                temperature[:-16] = np.where(hot[16:], 225, temperature[:-16])
+                temperature[hot] = 400 + (rgb[:, :, 1][hot].astype(float) - 84) * 5.5
+                temperature[:2, :3] = np.nan
+                if hot[0].any() or hot[-1].any() or hot[:, 0].any() or hot[:, -1].any():
+                    thermal_edge.append(len(thermal_times))
+                thermal_times.append(t)
+                thermal_stems.append(stem)
+                thermal_rings.append(trace_outlines(hot))
+                (folder / "thermal").mkdir(exist_ok=True, parents=True)
+                buffer = io.BytesIO()
+                write_thermal_npz(buffer, temperature + 273.15)
+                keep_npz(folder / "thermal" / (stem + ".npz"), buffer.getvalue())
+                radiant.append([num(t), num(0.012 * hot.sum(), 3)])
         true_volume.append(int(occ.sum()) * VOXEL ** 3)
         masks = []
         for cid, cam, back in zip(cam_ids, cams, backs):
@@ -535,7 +568,7 @@ def build_event(root, plan, cameras, spec, rng):
         quality["outsideFrame"] = edge
     peak_i = int(np.argmax(vol))
     event = {
-        "format": "fireplan-flame-event", "version": "1.2.0" if eid == "E1" else "1.0.0",
+        "format": "fireplan-flame-event", "version": "1.4.0" if eid == "E1" else "1.0.0",
         "id": eid, "label": label, "onset_s": onset, "cameras": cam_ids,
         "instants": {"t_s": times, "stem": stems},
         "files": {"display": "frames/{cam}/{stem}.png", "outlines": "outlines/{cam}.json",
@@ -582,6 +615,36 @@ def build_event(root, plan, cameras, spec, rng):
         },
     }
     if eid == "E1":
+        write_text(folder / "thermal/outlines.json", dump_compact(outlines_document("ir", ir.resolution, thermal_rings)))
+        write_text(folder / "series/radiant.csv", "t_s,power_kW\n" + "".join(",".join(row) + "\n" for row in radiant))
+        reference = []
+        for ht in hood_t:
+            vals = [v for tt, v in zip(times, true_volume) if ht - 0.5 < tt <= ht + 0.5]
+            x = 1800.0 * (sum(vals) / len(vals)) if vals else 0.0
+            reference.append([num(ht, 1), num(x, 2)])
+        write_text(folder / "series/reference.csv", "t_s,hrr_convective_kW\n"
+                   + "".join(",".join(row) + "\n" for row in reference))
+        event["thermal"] = [{
+            "camera": "ir", "label": {"en": "IR", "fr": "IR"},
+            "instants": {"t_s": thermal_times, "stem": thermal_stems}, "hold_s": 0.5, "size_px": list(ir.resolution),
+            "files": {"temperature": "thermal/{stem}.npz", "outlines": "thermal/outlines.json"},
+            "display": {"min_C": 300, "max_C": 1100, "greyFrom_C": 0}, "range_C": [250, 1200],
+            "note": {"en": "Synthetic apparent temperature.", "fr": "Température apparente synthétique."},
+            "quality": {"outsideFrame": thermal_edge}
+        }]
+        event["series"].append({
+            "id": "reference",
+            "label": {"en": "Illustrative reference (synthetic)", "fr": "Référence indicative (synthétique)"},
+            "role": "reference", "quantity": "hrr", "unit": "kW", "basis": "convective",
+            "file": "series/reference.csv", "time": "t_s", "value": "hrr_convective_kW",
+            "note": {
+                "en": "Synthetic: the true flame volume times 1800 kW/m3, before the hood lag.",
+                "fr": "Synthétique : volume réel de flamme multiplié par 1800 kW/m3, avant le retard de la hotte.",
+            },
+        })
+        event["series"].append({"id": "radiant", "quantity": "radiantPower", "role": "estimated", "unit": "kW",
+                                "label": {"en": "Synthetic IR estimate", "fr": "Estimation IR synthétique"},
+                                "file": "series/radiant.csv", "time": "t_s", "value": "power_kW"})
         event["series"].extend(heat_flux_series(folder, plan, hood, onset))
     write_text(folder / "event.json", json.dumps(event, ensure_ascii=False, indent=1) + "\n")
 
@@ -600,10 +663,10 @@ def analysis_manifest():
             "fr": "Secondes sur l'horloge de l'essai synthétique."}},
         "cameras": [{"id": cid, "planCameraId": cid} for cid, *_ in CAMERAS],
         "steps": {
-            "cameras": step("Cameras", "Three synthetic cameras look at a pan from the front, the side and above.",
-                            "Caméras", "Trois caméras synthétiques regardent un bac de face, de côté et d'en haut."),
-            "frames": step("Synchronised frames", "One picture per camera every 0.1 s, rendered from the synthetic flame.",
-                           "Images synchronisées", "Une image par caméra toutes les 0,1 s, rendue à partir de la flamme synthétique."),
+            "cameras": step("Cameras", "Three RGB cameras view the pan. Event 1 also has an infrared camera.",
+                            "Caméras", "Trois caméras RVB observent le bac. Une caméra infrarouge filme aussi le premier événement."),
+            "frames": step("Synchronised frames", "RGB pictures every 0.1 s and IR pictures every 0.5 s, rendered from the same synthetic flame.",
+                           "Images synchronisées", "Images RVB toutes les 0,1 s et IR toutes les 0,5 s, rendues à partir de la même flamme synthétique."),
             "segmentation": step("Flame in each view", "Every pixel whose line of sight crosses the flame is flame.",
                                  "Flamme dans chaque vue", "Tout pixel dont la ligne de visée traverse la flamme est de la flamme."),
             "reconstruction": step("3-D flame", "The space inside the flame outline of every camera at once.",

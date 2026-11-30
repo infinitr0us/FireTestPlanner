@@ -4,7 +4,7 @@ import { deferred, fakeDocument, fakeEncoder, settle } from './flame-analysis-te
 import { qualityKey } from './flame-analysis-plots';
 afterEach(() => vi.unstubAllGlobals());
 const options: VideoOptions = { layout: 'board', width: 1280, from: 0, to: 0, speed: 1 };
-const composer = (draw = async () => {}): any => ({ canvas: { width: 1280, height: 720 }, draw, pixels: () => new Uint8ClampedArray(1280 * 720 * 4) });
+const composer = (draw = async () => {}): any => ({ canvas: { width: 1280, height: 720 }, draw, frameTime: (i: number) => i, pixels: () => new Uint8ClampedArray(1280 * 720 * 4) });
 
 describe('video timing and encoder contract (B11, B13, B17, B20)', () => {
   it.each([1, 0.5, 0.25])('holds source instants at every 30 Hz output sample and includes the endpoint at x%s', (speed) => {
@@ -26,6 +26,17 @@ describe('video timing and encoder contract (B11, B13, B17, B20)', () => {
     await settle(); controller.abort(); stop.resolve(); await rejected;
     expect(encoders[0].state).toBe('closed');
     if (stage === 'draw') expect(encoders[0].timestamps).toEqual([]);
+  });
+  it('redraws a thermal exposure and its expiry between two RGB instants', async () => {
+    fakeEncoder();
+    const times = [0, 0.3];
+    const camera = { instants: { t_s: [0.07] }, hold_s: 0.08 };
+    const c = Object.assign(Object.create(Composer.prototype), {
+      source: { times, cameras: [{ thermal: { camera } }] }, canvas: { width: 16, height: 16 },
+      draw: vi.fn(async () => {}), pixels: () => new Uint8ClampedArray(16 * 16 * 4),
+    });
+    await encodeVideo(c, times, { ...options, to: 0.3 }, () => {});
+    expect(c.draw.mock.calls).toEqual([[0, 0], [0, 3 / 30], [0, 5 / 30], [1, 0.3]]);
   });
   it('fails on reordered encoder output without sorting it (reviewer R8)', async () => {
     fakeEncoder({ order: [0, 2, 1] });
@@ -94,6 +105,75 @@ describe('composition evidence (B10, B19)', () => {
     expect(share).toHaveBeenCalledExactlyOnceWith('C', 0);
     expect(c.ctx.fillText.mock.calls.map((a: any[]) => a[0])).toContain('3-D flame covers 42 % of the outline');
   });
+  describe('plots under a long legend', () => {
+    const line = (label: string, v = [1, 2]): any => ({ label, role: 'measured', nth: 0, t: new Float64Array([0, 1]), v: new Float64Array(v) });
+    // The real plot drawing, recording whether each plot drew its curve.
+    const composer = (rows: number): any => {
+      const c = drawing();
+      c.k = { ...c.k, primary: '#65caff', secondary: '#ffbe66', planned: '#e2e8f0', grid: 'grid', cursor: 'cursor', warn: 'warn' };
+      c.source.plots.bands = [{ kind: 'noHull', from: 0, to: 1 }, { kind: 'outsideFrame', from: 0, to: 1 }];
+      // Six plots; the first has `rows` lines whose labels each take a legend row of their own.
+      c.source.plots.specs = [
+        { title: 'Heat release rate', unit: 'kW', lines: Array.from({ length: rows }, (_, i) => line(String.fromCharCode(97 + i).repeat(60))) },
+        ...Array.from({ length: 5 }, (_, i) => ({ title: `Plot ${i}`, unit: 'm', lines: [line('short')] })),
+      ];
+      const real = Composer.prototype['plot' as keyof Composer] as any;
+      c.plot = vi.fn((...a: any[]) => real.apply(c, a));
+      return c;
+    };
+    it('gives every plot one drawing height whatever its legend, so a long legend keeps its curve', () => {
+      const c = composer(4);
+      c.plots({ x: 0, y: 0, w: 800, h: 900 }, 0);
+      // Equal blocks left the first plot 6 px under its four legend rows: no curve.
+      expect(c.plot.mock.results.map((r: any) => r.value)).toEqual([true, true, true, true, true, true]);
+    });
+    it('shares the panel equally when a legend would leave no plot room for a curve, so the others keep theirs', () => {
+      const c = composer(13);
+      c.plots({ x: 0, y: 0, w: 800, h: 900 }, 0);
+      expect(c.plot.mock.results.map((r: any) => r.value)).toEqual([false, true, true, true, true, true]);
+      // The crowded legend stays in its block and says how many entries it leaves out.
+      const nextTop = c.plot.mock.calls[1][0].y;
+      const entries = c.ctx.fillText.mock.calls.filter((a: any[]) => /^([a-m])\1{59} /.test(a[0]));
+      expect(entries.length).toBeGreaterThan(0);
+      expect(entries.length).toBeLessThan(13);
+      expect(Math.max(...entries.map((a: any[]) => a[2]))).toBeLessThan(nextTop);
+      expect(c.ctx.fillText.mock.calls.map((a: any[]) => a[0])).toContain(`${13 - entries.length} more not shown`);
+    });
+    it('makes room in the legend for a reading that starts missing', () => {
+      // An empty first cell (a gap at the event's start) reads '–'; the entry is still as
+      // wide as its widest number, so the next entry does not run into it.
+      const c = composer(2);
+      c.source.plots.specs[0].lines = [line('a'.repeat(10), [NaN, 10000]), line('b'.repeat(10))];
+      c.plots({ x: 0, y: 0, w: 800, h: 900 }, 1);
+      const [a, b] = ['a', 'b'].map((ch) => c.ctx.fillText.mock.calls.find((x: any[]) => x[0].startsWith(ch.repeat(10))));
+      expect(b[2] !== a[2] || b[1] - 30 >= a[1] + a[0].length * 7).toBe(true);
+    });
+    it('keeps the legend in place while its readings grow during playback', () => {
+      // At 7 px a character, the second entry fits beside the first while it reads 1 and
+      // would wrap once it reads 10000: laid out per frame, it would jump a row.
+      const c = composer(2);
+      c.source.plots.specs[0].lines = [line('a'.repeat(30)), line('b'.repeat(60), [1, 10000])];
+      const legend = (time: number): number[][] => {
+        c.ctx.fillText.mockClear();
+        c.plots({ x: 0, y: 0, w: 800, h: 900 }, time);
+        return c.ctx.fillText.mock.calls.filter((a: any[]) => /^(a{30}|b{60}) /.test(a[0])).map((a: any[]) => [a[1], a[2]]);
+      };
+      const before = legend(0), after = legend(1);
+      expect(before).toHaveLength(2);
+      expect(after).toEqual(before);
+    });
+  });
+  it('draws a reference line with measured colour, measured width and its scaled dash', () => {
+    const c = drawing();
+    c.k = { ...c.k, primary: '#65caff', secondary: '#ffbe66', planned: '#e2e8f0' };
+    c.ctx.setLineDash = vi.fn();
+    c.lineStyle({ label: 'Ref', role: 'reference', nth: 1, t: new Float64Array(), v: new Float64Array() });
+    expect(c.ctx.strokeStyle).toBe('#65caff');
+    expect(c.ctx.lineWidth).toBe(2.5);
+    expect(c.ctx.setLineDash).toHaveBeenCalledWith([1.5 * 1.4, 2.5 * 1.4]);
+    c.lineStyle({ label: 'Est', role: 'estimated', nth: 0, t: new Float64Array(), v: new Float64Array() });
+    expect(c.ctx.lineWidth).toBe(2);
+  });
 });
 
 describe('the colour of the video', () => {
@@ -111,7 +191,7 @@ describe('the colour of the video', () => {
     // A white picture at the first instant, a black one at the second.
     let drawn = -1;
     const pixels = vi.fn(() => new Uint8ClampedArray(1280 * 720 * 4).fill(drawn === 0 ? 255 : 0));
-    const bytes = await encodeVideo({ canvas: { width: 1280, height: 720 }, draw: async (index: number) => { drawn = index; }, pixels } as any,
+    const bytes = await encodeVideo({ canvas: { width: 1280, height: 720 }, frameTime: (i: number) => i, draw: async (index: number) => { drawn = index; }, pixels } as any,
       [0, 1], { ...options, to: 1 }, () => {});
     expect(made).toHaveLength(31);
     expect(pixels).toHaveBeenCalledTimes(2); // two instants, however many frames hold them

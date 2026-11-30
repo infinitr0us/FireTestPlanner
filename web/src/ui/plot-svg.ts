@@ -140,10 +140,14 @@ export const roleColor = (role: 'measured' | 'simulated'): string =>
 /**
  * Dash patterns. Solid is measured and dashed is simulated, whatever the colour;
  * a second source of the same role takes the next pattern of its family. Planned
- * values are long dashes and a gauge's full-scale range a dotted line.
+ * values are long dashes and a gauge's full-scale range a dotted line. The measured
+ * family has five patterns: a flame analysis plot can hold a hood, a second measured
+ * record and references beside them (event 1.4), each told apart.
  */
-const MEASURED_DASH = ['', '1.5 2.5', '7 2 1.5 2'];
+const MEASURED_DASH = ['', '1.5 2.5', '7 2 1.5 2', '4 2', '1.5 2 1.5 2 7 2'];
 const SIMULATED_DASH = ['5 3', '9 3 2 3', '3 1.5'];
+/** How many patterns the measured family has before it repeats its last. */
+export const MEASURED_PATTERNS = MEASURED_DASH.length;
 export const PLANNED_DASH = '10 4';
 export const RANGE_DASH = '1.5 3';
 export function seriesDash(role: 'measured' | 'simulated', nth: number): string {

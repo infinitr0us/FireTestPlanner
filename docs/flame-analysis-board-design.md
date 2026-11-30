@@ -27,8 +27,8 @@ in the pipeline that produced the data.
 | HRR estimates | Delivered as series; the board plots them and never computes them. How they are made is the team's own work: the board says only what the analysis folder says about them |
 | Hood | The reference is the hood's **convective** heat release rate |
 | Cameras and events | Two to four cameras (designed for one to eight). A selector switches between the events of a test |
-| Data preparation | In this repository: a converter turns a delivery into what the board reads |
-| Publication | Code and synthetic data on `main` (public). Deliveries, the converter for the pipeline's output and the explanatory text stay in the ignored `local/` |
+| Data preparation | Outside this repository: an internal tool turns a delivery into an analysis folder (section 4), which the board opens as it is. The format is the only interface between them |
+| Publication | Code and synthetic data on `main` (public). Deliveries and the explanatory text stay out of it; development copies sit in the ignored `local/` |
 | Test data | The first delivery (one event, four cameras) and a synthetic test with two events |
 
 ## 2. Where it lives
@@ -51,10 +51,10 @@ The repository is public, and the analysis pipeline's methods stay within the te
 until the team decides otherwise. So the board is a viewer of a documented format and
 knows nothing about how the data were made:
 
-| Public (this repository) | Internal (`local/`, never committed) |
+| Public (this repository) | Internal (never committed) |
 |---|---|
-| The board, the format (section 5), its schemas and readers | Deliveries: frames, masks, hulls, series, workbooks |
-| A synthetic test (section 8) with its own illustrative text | The converter for the pipeline's own output (`local/flame-analysis/tools/`) |
+| The board, the format (section 5), its schemas and readers | Deliveries: frames, masks, hulls, series, workbooks (development copies in the ignored `local/`) |
+| A synthetic test (section 8) with its own illustrative text | The tool that turns the pipeline's own output into analysis folders, kept outside this repository |
 | One-line generic step titles, used when a folder has no text | The explanatory text and method descriptions, held in each test's `analysis.json` |
 
 Anything an engineer reads about the method on the board comes from the analysis
@@ -70,7 +70,7 @@ else. The board needs no coefficient, threshold or recipe of the pipeline.
   test-data/           whole-test records (the hood and other sensors), for reference
   <event>/             one folder per event, as delivered, plus:
     event.json         event manifest
-    board/             written by the converter; safe to delete and rebuild
+    board/             derived from the delivery by the preparation tool
       frames/<cam>/    display copies of the frames, 960 px on the long side
       closeup/<cam>/   the region around the flame, cut from the full-resolution frames
       outlines/<cam>.json   the flame masks as outlines, every instant
@@ -523,6 +523,73 @@ records with their gauges in the 3-D view, which needed event format 1.2.
   master for the page and, through `tools/build_app_icon.py` (headless Chrome renders
   each size; PNG entries in the `.ico`), the exe, with a plainer master below 32 px.
   pywebview's window takes the exe's icon.
+
+### IR camera and radiant power (event 1.3)
+
+A radiometric camera sees the same event on its own exposure clock. It follows
+the RGB cameras in the row and shares their outline, hull check and full-size
+dialog. The site plan supplies its pose, intrinsics and camera identity. The tile
+and scene use its event label when supplied. With **Close-up** selected, the IR tile
+shows the region its hot-region outlines cover over the whole event, widened by an
+eighth of the picture’s longer side so the source and the ground beside the flame stay
+in view: one region per event, so the tile neither moves nor rescales while the event
+plays (`thermalCloseup`). **Whole picture**, an IR camera without outlines, or a
+region that would cover nearly the whole picture show the full field of view. An
+upright IR picture would make a narrow tile, so in the board’s shared camera row it
+may stand up to a quarter taller than the camera pictures where the row’s width limits
+them, taking the height its longer caption leaves (`rowHeights`); the cameras share
+the width that is left. Packed rows (plots hidden) keep one height, and the export’s
+single row applies the same rule under its common caption band.
+
+- The board decodes the delivered decikelvin array and colours valid pixels with
+  the results scalar ramp over the delivered Celsius limits. Cooler pixels form
+  a neutral grey image of the surroundings with a square-root stretch for cold detail. The bar labels the scale. Pointing
+  at the picture reads a pixel in °C or identifies a missing or extrapolated
+  reading. The caption gives the exposure time from onset and the hottest valid
+  pixel, including any range qualification. The full-size view also shows the note.
+- The picture expires at the earlier of the next exposure and its hold limit.
+  During a shutter closure the board clears the picture, outline, coverage and
+  readout together. Three decoded pictures per IR camera cover the current
+  exposure and adjacent requests. The full-size view and export share these
+  immutable pictures.
+- The outline and edge flag follow the exposure. Its hull comes from the nearest
+  RGB instant within half the median event interval. A singleton must coincide
+  with the exposure. The existing projection and coverage mask use the plan
+  camera’s full-resolution coordinates. The plots shade flagged IR exposures
+  over their actual hold intervals.
+- Delivered radiant power has a separate kW axis and the existing measured and
+  estimated dash families. It shares the plot cursor, progressive reveal and key
+  moments. A slower IR estimate of heat release uses the ordinary HRR cards and
+  plot. An empty sample reduces its coverage and breaks the event 1.3 hood-response
+  curve until the next recorded value.
+- Camera compositions in PNG and video wait for the exposure, then draw its scale,
+  caption and selected overlays. Video also updates when an IR exposure changes or
+  expires between RGB instants. Compositions with plots include radiant power.
+  The synthetic E1 contains a portrait MWIR view, a shutter closure and one hot
+  region reaching its top edge. E2 still exercises event 1.0.
+
+### Reference lines (event 1.4)
+
+An event may include heat release rate series with `role: "reference"`: an
+independent method treated as a reference beside the hood measurement, rather than an
+instrument record or a flame estimate. It is valid only on `hrr` in event 1.4 (never
+on heat flux, radiant power, volume, area or height, and never with `responseTime_s`),
+and it is never taken for the hood, which remains the event's first `measured` heat
+release rate.
+
+- On the heat release rate plot and its legend, lines appear in the order measured,
+  references, estimates. A reference uses the measured colour (`--plot-primary`) and
+  measured stroke width, and continues the measured dash family after the plot's
+  measured lines (so with one hood it takes the second measured pattern, `1.5 2.5`,
+  and is never solid), on screen and in video and PNG export alike.
+- **As the hood sees it** applies to references as well as estimates, with the same
+  ", as the hood sees it" label suffix; **Heat released** integrates every line.
+- Key numbers place one card per reference between the hood's heat released and the
+  estimate cards, showing raw peak, raw heat and like-for-like or raw percentages
+  against the hood, with reference-specific tooltips. The synthetic E1 is now 1.4
+  with an illustrative convective reference (raw peak 199 kW and 0.398 MJ; as the
+  hood sees it, −1 % peak and −5 % heat against the hood's 109 kW and 0.147 MJ); E2
+  stays 1.0.
 
 ## 10. Conventions this will touch
 

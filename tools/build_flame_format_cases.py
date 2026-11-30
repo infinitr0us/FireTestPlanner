@@ -37,7 +37,33 @@ def npz(path, voxels, voxel_size, compression=zipfile.ZIP_DEFLATED, suffix=".npy
             archive.writestr(info, buffer.getvalue())
 
 
+def thermal_cases() -> None:
+    """Small NPZ payloads for the shared flame analysis reader corpus."""
+    target = os.path.join(ROOT, "fixtures", "flame-analysis-validation", "thermal-arrays")
+    os.makedirs(target, exist_ok=True)
+    a = np.array([[0, 2932, 4000], [8192, 14732, 65535]], dtype="<u2")
+    cases = [
+        ("stored", {"temperature_dK": a}, zipfile.ZIP_STORED, True),
+        ("deflated-fortran-big-endian", {"temperature_dK": np.asfortranarray(a, dtype=">u2")}, zipfile.ZIP_DEFLATED, True),
+        ("dtype", {"temperature_dK": a.astype("<i4")}, zipfile.ZIP_STORED, False),
+        ("shape", {"temperature_dK": a.T}, zipfile.ZIP_STORED, False),
+        ("member", {"temp": a}, zipfile.ZIP_STORED, False),
+        ("extra", {"temperature_dK": a, "extra": a}, zipfile.ZIP_STORED, False),
+        ("compression", {"temperature_dK": a}, zipfile.ZIP_BZIP2, False),
+    ]
+    for name, arrays, compression, _ in cases:
+        with zipfile.ZipFile(os.path.join(target, name + ".npz"), "w") as z:
+            for member, array in arrays.items():
+                buffer = io.BytesIO()
+                np.lib.format.write_array(buffer, array, allow_pickle=False)
+                z.writestr(zipfile.ZipInfo(member + ".npy"), buffer.getvalue(), compress_type=compression)
+    with open(os.path.join(target, "cases.json"), "w", encoding="utf-8", newline="\n") as fh:
+        json.dump([{"name": name, "accept": ok} for name, _, _, ok in cases], fh, indent=2)
+        fh.write("\n")
+
+
 def main() -> None:
+    thermal_cases()
     os.makedirs(OUT, exist_ok=True)
     expected = VOXELS.tolist()
     cases = [

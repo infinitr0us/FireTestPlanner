@@ -1,0 +1,30 @@
+[
+  {
+    "name": "stored",
+    "accept": true
+  },
+  {
+    "name": "deflated-fortran-big-endian",
+    "accept": true
+  },
+  {
+    "name": "dtype",
+    "accept": false
+  },
+  {
+    "name": "shape",
+    "accept": false
+  },
+  {
+    "name": "member",
+    "accept": false
+  },
+  {
+    "name": "extra",
+    "accept": false
+  },
+  {
+    "name": "compression",
+    "accept": false
+  }
+]

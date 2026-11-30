@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AnalysisPlots, dashOf, readoutDecimals, readoutText, type Band, type PlotSpec } from './flame-analysis-plots';
+import { AnalysisPlots, colourOf, dashOf, readoutDecimals, readoutText, type Band, type PlotSpec } from './flame-analysis-plots';
 import { fakeDocument } from './flame-analysis-test-support';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -78,12 +78,28 @@ describe('plot lines and the plot area', () => {
     expect(Math.min(...xs)).toBeLessThan(44);
     expect(Math.max(...xs)).toBeGreaterThan(390);
   });
-  it('tells a second measured line from the first, and leaves the other roles as they were', () => {
+  it('tells a second measured line from the first, styles reference in the measured family, and leaves other roles as they were', () => {
     expect(dashOf({ role: 'measured', nth: 0 })).toBe('');
     expect(dashOf({ role: 'measured', nth: 1 })).not.toBe('');
     expect(dashOf({ role: 'measured', nth: 1 })).not.toBe(dashOf({ role: 'estimated', nth: 0 }));
+    expect(colourOf({ role: 'reference' })).toBe('var(--plot-primary)');
+    expect(dashOf({ role: 'reference', nth: 0 })).toBe('1.5 2.5');
+    expect(dashOf({ role: 'reference', nth: 1 })).toBe('1.5 2.5');
+    expect(dashOf({ role: 'reference', nth: 2 })).toBe('7 2 1.5 2');
     expect(dashOf({ role: 'reconstructed', nth: 1 })).toBe('');
     expect(dashOf({ role: 'predicted', nth: 0 })).toBe('10 4');
+    const withRef: PlotSpec = {
+      id: 'hrr', title: 'Heat release rate', unit: 'kW', lines: [
+        { label: 'Hood', role: 'measured', nth: 0, t: Float64Array.from([10, 12]), v: Float64Array.from([4, 6]) },
+        { label: 'Ref', role: 'reference', nth: 1, t: Float64Array.from([10, 12]), v: Float64Array.from([5, 7]) },
+        { label: 'Est', role: 'estimated', nth: 0, t: Float64Array.from([10, 12]), v: Float64Array.from([3, 5]) },
+      ],
+    };
+    const paths = drawn(withRef, [10, 12]).querySelectorAll('path');
+    expect(paths[1].getAttribute('stroke')).toBe('var(--plot-primary)');
+    expect(paths[1].getAttribute('stroke-dasharray')).toBe('1.5 2.5');
+    expect(paths[1].getAttribute('stroke-width')).toBe('2');
+    expect(paths[2].getAttribute('stroke-width')).toBe('1.6');
   });
   it('gives each drawing a clip of its own', () => {
     const first = drawn(spec, [10, 12]).querySelector('clipPath').getAttribute('id');

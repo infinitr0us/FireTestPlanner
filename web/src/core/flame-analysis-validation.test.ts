@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkEvent, fillTemplate, joinPath, parseAnalysisManifest, parseEventManifest, parseMesh,
-  parseOutlines, parseSeriesCsv, pathProblem, seriesObjectProblems, type EventManifest, type Series } from './flame-analysis';
+import { checkEvent, eventVersionAtLeast, fillTemplate, joinPath, parseAnalysisManifest, parseEventManifest, parseMesh,
+  parseOutlines, parseSeriesCsv, pathProblem, seriesObjectProblems, unlistedEventCameras, type ThermalCamera, type EventManifest, type Series } from './flame-analysis';
 import { parseFrameData } from './flame';
-import { checkedEventSource, readText, type AnalysisSource } from '../io/flame-analysis-source';
+import { checkedEventSource, readTemperature, readText, type AnalysisSource } from '../io/flame-analysis-source';
 import { connectShell, saveMedia, shell, openShellAnalysis, readShellAnalysisFile } from '../io/files';
 import { setLanguage } from '../ui/i18n';
 
@@ -26,6 +26,7 @@ async function load(source: AnalysisSource): Promise<void> {
   const site = JSON.parse(await readText(source, analysis.sitePlan)) as { objects: { id: string; type: string }[] };
   for (const entry of analysis.events) {
     const event = parseEventManifest(await readText(source, entry.path));
+    expect(unlistedEventCameras(event, analysis)).toEqual([]);
     const problems = seriesObjectProblems(event, site.objects);
     if (problems.length) throw new Error(problems.join('\n'));
     const series = new Map<string, Series>();
@@ -61,7 +62,7 @@ describe('shared reviewer corpus', () => {
     analysis.sitePlan = path;
     const event = baseEvent(); event.series[0].file = path;
     for (const parse of [() => joinPath('', path), () => parseAnalysisManifest(JSON.stringify(analysis)),
-      ...['1.0.0', '1.1.0', '1.2.0'].map(version => () => parseEventManifest(JSON.stringify({ ...event, version })))]) {
+      ...['1.0.0', '1.1.0', '1.2.0', '1.3.0', '1.4.0'].map(version => () => parseEventManifest(JSON.stringify({ ...event, version })))]) {
       if (accept) expect(parse).not.toThrow(); else expect(parse).toThrow();
     }
   });
@@ -238,5 +239,70 @@ describe('translated desktop validation errors', () => {
   it('translates an opened-file identity change and retains its name', async () => {
     connect('race.txt changed while opening the file.', false);
     await expect(readShellAnalysisFile('token', 'race.txt')).rejects.toThrow('race.txt a changé pendant l’ouverture du fichier.');
+  });
+});
+
+type ThermalCase = { name: string; path: string; value?: unknown; remove?: boolean; accept: boolean };
+const thermalCorpus = json<{thermal: ThermalCamera; cases: ThermalCase[]}>('thermal.json');
+function thermalEvent(): EventManifest {
+  const event = baseEvent();
+  event.version = '1.3.0';
+  event.thermal = [structuredClone(thermalCorpus.thermal)];
+  event.series.push({ ...event.series[0], id: 'power', quantity: 'radiantPower' });
+  delete event.series[2].basis;
+  return event;
+}
+describe('shared event 1.3 corpus', () => {
+  it.each(thermalCorpus.cases)('$name', test => {
+    const event = thermalEvent();
+    const parts = test.path.split('.');
+    let parent: Record<string, any> = event;
+    for (const key of parts.slice(0, -1)) parent = parent[key];
+    const key = parts.at(-1)!;
+    if (test.remove) delete parent[key]; else parent[key] = test.value;
+    const analysis = parseAnalysisManifest(new TextDecoder().decode(bytes('baseline/analysis.json')));
+    for (const id of ['ir', 'ir2', 'ir3', 'ir4', 'ir5']) analysis.cameras.push({ id, planCameraId: 'camA' });
+    const validate = () => {
+      const parsed = parseEventManifest(JSON.stringify(event));
+      if (unlistedEventCameras(parsed, analysis).length) throw new Error('unknown camera');
+    };
+    if (test.accept) expect(validate).not.toThrow(); else expect(validate).toThrow();
+  });
+  it.each(['1.0.0', '1.1.0', '1.2.0'])('refuses radiant power alone in %s', version => {
+    const event = thermalEvent(); delete event.thermal; event.version = version;
+    expect(() => parseEventManifest(JSON.stringify(event))).toThrow(/quantity/);
+  });
+  it.each(json<{ name: string; accept: boolean }[]>('thermal-arrays/cases.json'))('temperature NPZ $name', async test => {
+    const path = 'thermal-arrays/' + test.name + '.npz';
+    const result = readTemperature({ ...sourceFor(), read: async () => bytes(path) }, path, [3, 2]);
+    if (test.accept) expect([...await result]).toEqual([0, 2932, 4000, 8192, 14732, 65535]);
+    else await expect(result).rejects.toThrow(path);
+  });
+});
+
+describe('event 1.4 reference role (mirror of fireplan)', () => {
+  const referenceEvent = (): EventManifest => json<EventManifest>('cases/v14_reference_hrr/event.json');
+  it.each(['1.0.0', '1.1.0', '1.2.0', '1.3.0'])('refuses reference role in %s', version => {
+    const event = referenceEvent(); event.version = version;
+    expect(() => parseEventManifest(JSON.stringify(event))).toThrow(/series\/2\/role/);
+  });
+  it('accepts convective, total and omitted basis on a 1.4 reference alongside 1.1 to 1.3 features', () => {
+    const event = thermalEvent();
+    event.version = '1.4.0';
+    event.files.mesh = 'mesh/{stem}.ply';
+    event.series[0].responseTime_s = 2;
+    event.series.push({
+      id: 'ref', label: 'Reference', role: 'reference', quantity: 'hrr',
+      unit: 'kW', basis: 'total', file: 'series.csv', time: 't', value: 'v',
+    });
+    expect(parseEventManifest(JSON.stringify(event)).version).toBe('1.4.0');
+    event.series.at(-1)!.basis = 'convective';
+    expect(parseEventManifest(JSON.stringify(event)).series.at(-1)!.role).toBe('reference');
+    delete event.series.at(-1)!.basis;
+    expect(parseEventManifest(JSON.stringify(event)).series.at(-1)!.basis).toBeUndefined();
+    expect(eventVersionAtLeast('1.4.0', '1.3.0')).toBe(true);
+    expect(eventVersionAtLeast('1.3.0', '1.3.0')).toBe(true);
+    expect(eventVersionAtLeast('1.2.0', '1.3.0')).toBe(false);
+    expect(eventVersionAtLeast('1.9.0', '1.0.0')).toBe(false);
   });
 });
