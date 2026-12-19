@@ -218,8 +218,7 @@ of memory.
 board and asked for six changes, all made here: five on the board, and heat flux
 records with their gauges in the 3-D view, which needed event format 1.2.
 
-- **Volume in m³** on the card and the plot, as the estimates' coefficients are per
-  m³. A plot's readings keep one number of decimals, four significant digits at its
+- **Volume in m³** on the card and the plot. A plot's readings keep one number of decimals, four significant digits at its
   largest value (`readoutDecimals`), so a reading of a few hundredths of a m³ does not
   change width as the cursor moves; the export's legends use the same.
 - **The fire's label** hung over the base of the flame, which rises from the vent it

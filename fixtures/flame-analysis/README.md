@@ -34,7 +34,8 @@ and its numbers say nothing about any real fire or about any analysis method.
   `gauge-near`, one on `gauge-far`). These coefficients are invented for the test.
 
 Regenerate from the repository root with `python tools/build_synthetic_flame_event.py`
-(NumPy and the standard library). The content comes out the same on every platform:
+(it needs the reader's dependencies, NumPy and jsonschema: `python -m pip install -e
+./python`). The content comes out the same on every platform:
 the text files byte for byte, the PNGs pixel for pixel and the NPZ files array for
 array (compressed bytes vary with the zlib build).
 `python/tests/test_flame_analysis.py` rebuilds each event and compares.

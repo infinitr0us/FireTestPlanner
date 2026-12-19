@@ -3,18 +3,22 @@
 The same web bundle the browser runs, in a native window with native file dialogs
 and a recent-files list. Packaged as one `.exe`.
 
+From the repository root in Command Prompt: build the bundle the shell hosts, make a
+venv (Python 3.11 or later; releases use 3.14), then run the app from source, run its
+self-test, check the unsaved-changes prompt natively, and package
+`dist/FireTestPlanner.exe`.
+
 ```bat
 cd web
 npm ci
-npm run build                        :: the bundle the shell hosts
+npm run build
 cd ..\python\shell
-py -3.14 -m venv .venv               :: Python 3.11 or later; releases use 3.14
+py -3.14 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
-
-.venv\Scripts\python.exe app.py                 :: run it
+.venv\Scripts\python.exe app.py
 .venv\Scripts\python.exe app.py --selftest --log selftest.log
-.venv\Scripts\python.exe check_close_prompt.py  :: the unsaved-changes prompt, natively
-.venv\Scripts\python.exe build_exe.py           :: -> dist/FireTestPlanner.exe
+.venv\Scripts\python.exe check_close_prompt.py
+.venv\Scripts\python.exe build_exe.py
 ```
 
 On Windows, [`build.bat`](../../build.bat) in the repository root runs the web build,

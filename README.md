@@ -100,8 +100,10 @@ Cameras, burners (one primary burner at the origin, plus additional burners when
 has more than one), a calorimeter hood, walls, ceilings, **obstructions** (the box that
 is neither), **heat flux gauges**, **thermocouples** (one bead, or a rake of them on
 one support), **velocity probes**, **gas sampling points**, **load cells** and
-**reconstructed flames**. Cameras carry a zoom factor as well as a lens, and every
-instrument is checked against the fire it is pointed at rather than merely placed.
+**reconstructed flames**. Cameras carry a zoom factor as well as a lens. Checks go
+beyond placement: camera framing, the exposure of each heat flux gauge and the
+temperature at each bead are judged against the fire, and probes and load cells are
+checked for where they stand.
 
 ### Cameras this build has never heard of
 
@@ -217,11 +219,13 @@ hand-processed sheets with several header rows), a CSV, or an FDS `_devc.csv` /
 workbook's processed sheets, and maps columns to gauges, thermocouple beads, probes,
 gas points, load cells and burners. A gauge logged in volts takes its calibration
 constant from the channel name (`..._23.17kW/m2permV`), and an FDS `_devc.csv` offers
-exact-name mapping suggestions (skipping ambiguous matches and multi-species gas
-points, which export as `<name>_<species>` channels). Check the quantity, species and
-mapping before comparing. Selecting an instrument then plots its measured series
-(solid), its simulated series (dashed), the plan's prediction and the gauge's range,
-against seconds from ignition. The plan records the mapping, never the samples;
+mapping suggestions for exact matches to instrument names and exported device IDs. It
+skips ambiguous matches, and suggests a gas sampling point only when exactly one channel
+matches it. Check the quantity, species and mapping before comparing. Selecting an
+instrument then plots its measured series (solid) and its simulated series (dashed)
+against seconds from ignition, with the plan's prediction where a model exists (gauges,
+thermocouple beads and burners; probes, gas points and load cells have none) and a
+gauge's range. The plan records the mapping, never the samples;
 **Share…** embeds only loaded, mapped series (at most 2,000 points each, skipping
 whole sources past a 5,000,000-byte budget). Load the data before exporting and check
 the exported page; see [CONVENTIONS.md](CONVENTIONS.md) section 12 and
@@ -240,10 +244,11 @@ flame through it, and the instrument plots draw the prediction as a curve.
 **FDS ▾ › Export to FDS…** writes the plan's gauges, thermocouple beads, velocity probes
 and gas sampling points as `&DEVC` lines (load cells are written as comments), in the
 source FDS file's frame when the plan came from an import. Device IDs are built from
-instrument names, cleaned and de-duplicated, with `<name>_<species>` per gas species;
-only consecutive numbered rake ranges recover their original source IDs, and co-located
-gas devices imported from FDS can merge into one sampling point, so check quantity,
-species and channel mapping before comparing a run. Wall-mounted gauges and surface
+instrument names, cleaned and de-duplicated, with `<name>_<species>` per gas species.
+A single device usually keeps its source ID, and a rake whose beads were a consecutive
+numbered range gets those IDs back without zero padding. Cleaning, duplicate names and
+co-located gas devices that merged on import can still change IDs (CONVENTIONS section
+9), so check quantity, species and channel mapping before comparing a run. Wall-mounted gauges and surface
 thermocouples get their `IOR`. Geometry is not written: a model needs a mesh and
 surfaces the plan does not hold. FDS 6.9.1 accepts the result
 (`tools/check_fds_device_export.py`).
@@ -301,8 +306,9 @@ seq.voxels(55.0)                     # (25639, 3) centres at t = 55 s
 ### Reviewing a fire filmed by several cameras
 
 **Flame analysis…** opens a read-only board for a flame analysis folder: a processed
-test (1 to 8 ordinary cameras, typically 2 to 4, plus up to 4 radiometric thermal
-cameras since event format 1.3, and one or more events) described by an `analysis.json`
+test (1 to 8 cameras in total; each event shows at least one ordinary camera, typically
+2 to 4, and since event format 1.3 up to 4 others from the same list as radiometric
+thermal cameras; one or more events) described by an `analysis.json`
 and one `event.json` per event (format in [CONVENTIONS.md](CONVENTIONS.md) section 13).
 In the desktop app pick the `analysis.json`; in a browser tab choose the folder.
 **Open another analysis…** switches to a different folder without leaving the board.
@@ -310,8 +316,8 @@ The board never touches the plan that is open.
 
 For the chosen event it shows, on one clock: each ordinary camera's picture (a close-up
 around the flame or the whole picture, with the flame outline on request; a click opens
-the full-resolution frame), any radiometric IR camera's temperature picture (event 1.3),
-the 3-D flame inside the site plan with the cameras' view cones, plots of heat release
+the full-resolution frame, or the display copy when a delivery has none), any
+radiometric IR camera's temperature picture (event 1.3), the 3-D flame inside the site plan with the cameras' view cones, plots of heat release
 rate (measured, estimated, and reference lines in event 1.4), flame volume, surface
 area, height, heat flux gauges (event 1.2) and radiant power (event 1.3) with the key
 moments and the instants a quality flag marks, and key numbers (peaks, heat released,
@@ -406,12 +412,12 @@ The desktop app carries `web/dist/index.html` as bundled data, so rebuilding the
 means rebuilding the web bundle first; packaging around a stale bundle looks exactly
 like a code change simply not working. On Windows, `build.bat` does the whole chain:
 
-```bat
-build.bat                   :: web bundle -> exe -> selftest
-build.bat clean test        :: both suites first, then a clean package
-build.bat console           :: console variant, so --selftest prints to a terminal
-build.bat noverify          :: skip the post-build selftest
-```
+| Command | What it does |
+|---|---|
+| `build.bat` | Web bundle, then the exe, then its self-test |
+| `build.bat clean test` | Both test suites first, then a clean package |
+| `build.bat console` | Console variant, so `--selftest` prints to a terminal |
+| `build.bat noverify` | Skips the post-build self-test |
 
 It creates `python/shell/.venv` and runs `npm install` on first use, stops on the first
 failure rather than shipping a broken build, and finishes by running the packaged exe's
@@ -419,16 +425,7 @@ own `--selftest`. The venv is made from `FIREPLAN_PYTHON` (the path of a `python
 when that is set, else from `py -3.14`, else from `python` on PATH, and must be Python
 3.11 or later. Output lands in `python/shell/dist/FireTestPlanner.exe` (about 13 MB),
 and the build fails if a DLL that the exe's own binaries load is missing from it.
-The steps by hand:
-
-```bash
-cd web && npm run build                         # the bundle the exe will carry
-cd ../python/shell
-py -3.14 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe app.py                 # run from source
-.venv\Scripts\python.exe build_exe.py           # -> dist/FireTestPlanner.exe
-```
+[`python/shell/README.md`](python/shell/README.md) gives the same steps by hand.
 
 The desktop app is the same bundle in a native window (pywebview on WebView2), with
 native file dialogs, a **Recent…** list and a prompt before closing over unsaved
@@ -448,7 +445,7 @@ for the full inventory, provenance and generator commands:
 | `flame/` | A synthetic 80 kW design fire (80 visual-hull frames and their `volumes.csv`), generated by `tools/build_synthetic_flame.py`. |
 | `flame-analysis/` | Synthetic two-event flame analysis folder (`E1` at event 1.4.0 with IR, heat flux gauges and reference HRR; `E2` at 1.0.0), generated by `tools/build_synthetic_flame_event.py`. |
 | `linked-files/` | A synthetic CSV from `tools/build_synthetic_flame.py` and a preserved 6 s test-pattern video. |
-| `test-data/` | Synthetic logger workbook, CSV and FDS device output for mapped instrument plots, generated by `tools/build_test_data_fixture.py`. |
+| `test-data/` | Synthetic logger workbook, CSV and FDS device output for mapped instrument plots, generated by `tools/build_test_data_fixture.py`, then `tools/build_test_data_model_fixture.py`. |
 | `fds/room_corner.fds` | An ISO 9705 style room corner case written for this repository (geometry after NISTIR 5904), and its conversion. |
 | `fds-results/` | Frames 0, 30 and 60 of that case's FDS 6.9.1 run, extracted byte for byte by `tools/build_fds_results_fixture.py`. |
 

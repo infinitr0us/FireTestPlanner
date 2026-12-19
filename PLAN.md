@@ -30,7 +30,7 @@ project got here (milestones M0 to M20, the original brief, finished designs) is
 
 | Decision | Choice |
 |---|---|
-| Architecture | One TypeScript/Three.js core (`web/src`) and two shells: the single-file HTML page and the desktop exe (`python/shell`: pywebview on the WebView2 runtime, packaged with PyInstaller). The shell supplies only what a page cannot: native dialogs, recent files, settings, and local files served over a loopback HTTP bridge (not pywebview's `js_api`; see `python/shell/README.md`). File readers and video encoding run in the page, so the exe carries no numpy and no ffmpeg |
+| Architecture | One TypeScript/Three.js core (`web/src`) and two shells: the single-file HTML page and the desktop exe (`python/shell`: pywebview on the WebView2 runtime, packaged with PyInstaller). The shell supplies only what a page cannot: native dialogs, recent files, settings, and local files served over a loopback HTTP bridge (not pywebview's `js_api`; see `python/shell/README.md`). File readers and video encoding run in the page, so the exe carries no numpy and no ffmpeg. The editor draws one Three.js scene graph: the plan and elevation views use an orthographic camera and the free 3-D orbit a perspective camera on that same scene, so there is nothing to keep in sync |
 | Two engines, one file | The TypeScript editor and the Python reader (`python/fireplan`, numpy and jsonschema only) write byte-identical files and agree on every check and model; the tests pin both against shared fixtures |
 | Visual language | New UI, scenes and exports follow [docs/visual-language.md](docs/visual-language.md): extend shared definitions, document intentional exceptions, verify affected states in the same change |
 | Units | SI inside the file (metres, kW, °C, radians); degrees and imperial lengths (feet and inches to 1/16") for display only |
@@ -42,7 +42,7 @@ project got here (milestones M0 to M20, the original brief, finished designs) is
 | Camera presets | Seeded from `presets/cameras.json` with every value traced in [docs/datasheets/README.md](docs/datasheets/README.md); user additions live in the desktop shell's settings file (browser storage in a plain tab), never a sidecar file. A plan stores every intrinsic inline, so `presetId` is only a hint. Zoom is stored beside the lens, not folded into it |
 | FDS | Input import, export of the instruments as `&DEVC` lines, and a separate results workspace for `.smv` output. An imported plan is re-origined onto the burner and the shift is kept in `meta.source.originOffset_m`. Geometry is not exported: a model needs mesh and surface decisions this format does not hold. Simulation output stays outside plans |
 | Recorded data | Referenced, not embedded: `linkedFiles` (§10) and test data sources (§12), with explicit snapshots only. `camera.recording` is reserved and must be null |
-| Reconstructed flame | A `reconstructedFlame` object whose data is a `voxelSequence` link; the NPZ folder is read in the page; surface voxels drawn as instanced cubes; one session clock for flame, plots and the playback bar |
+| Reconstructed flame | A `reconstructedFlame` object whose data, when linked, is one `voxelSequence` link; the NPZ folder is read in the page one frame at a time, yielding between frames; surface voxels drawn as instanced cubes that neither cast nor receive shadows; one session clock for flame, plots and the playback bar. The playhead is session state outside the document store: seeking and playing never enter undo history or the saved plan |
 | Flame analysis board | A read-only workspace over a prepared folder whose format is public (§13). The tool that prepares the folders and the analysis methods are outside this repository and not published |
 | Deliverables | The plan file itself, as the interchange between fire safety engineers and data scientists; then the dimensioned drawings and equipment list |
 | Target machines | Engineers run the exe on Windows laptops of differing security levels. The exe is not code-signed, so the HTML file stays a first-class way in |
@@ -61,7 +61,7 @@ python/fireplan     the Python reader (wheel), with a mirror of schema/
 python/shell        the desktop shell and the exe build
 schema/             one JSON Schema per format version
 presets/            seeded camera presets
-fixtures/           synthetic and public test data; each folder has a README
+fixtures/           synthetic and public test data; inventory in fixtures/README.md
 tools/              fixture builders and interoperability checks
 docs/               feature guides, visual language, datasheet register, docs/history/
 ```

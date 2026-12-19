@@ -6,8 +6,9 @@ phase-by-phase build diary, review rounds and user feedback that shaped this des
 archived in [docs/history/flame-analysis-board-history.md](history/flame-analysis-board-history.md).
 
 A read-only workspace that walks a fire safety engineer through one processed fire
-event recorded by calibrated cameras (1 to 8 ordinary cameras, typically 2 to 4, plus
-up to 4 radiometric IR cameras since event format 1.3): the synchronised camera frames
+event recorded by calibrated cameras (1 to 8 in total: ordinary cameras, typically 2
+to 4, and since event format 1.3 up to 4 radiometric IR cameras from the same list):
+the synchronised camera frames
 and temperature pictures, the flame outline in each view, the 3-D flame rebuilt inside
 the test site, the flame volume, surface area and height over time, heat flux gauges
 (event 1.2), radiant power (event 1.3), and heat release rate estimates and reference
@@ -27,7 +28,7 @@ produced the data.
 | HRR estimates | Delivered as series; the board plots them and never computes them. How they are made is the team's own work: the board says only what the analysis folder says about them |
 | Hood | The reference is the hood's **convective** heat release rate (the event's first `measured` heat release rate series); independent `reference` heat release rate series sit beside it in event 1.4 |
 | Basis for comparison | A delivery must state the basis (`convective` or `total`) of each heat release rate to be compared with the hood in percent. The board does not infer or convert an unstated basis; it names mixed bases and explains why no percentage is shown |
-| Cameras and events | 1 to 8 ordinary cameras (2 to 4 in practice) plus up to 4 radiometric IR cameras (event 1.3). A selector switches between the events of a test |
+| Cameras and events | 1 to 8 cameras in total. Each event shows at least one ordinary camera (2 to 4 in practice) and, from event 1.3, up to 4 others from the same list as radiometric IR cameras. A selector switches between the events of a test |
 | Data preparation | Outside this repository: an internal tool turns a delivery into an analysis folder (section 4), which the board opens as it is. The format is the only interface between them |
 | Publication | Code and synthetic data on `main` (public). Deliveries and the explanatory text stay out of it; development copies sit in the ignored `local/` |
 | Test data | The synthetic test in `fixtures/flame-analysis/` (two events: `E1` at event 1.4.0 and `E2` at 1.0.0) and the shared validation corpus in `fixtures/flame-analysis-validation/`. Internal deliveries stay in `local/` |
@@ -98,7 +99,38 @@ validation corpus in `fixtures/flame-analysis-validation/`.
 An analysis folder contains one `analysis.json` (`fireplan-flame-analysis` 1.0.0)
 naming the site plan, cameras, test time base, optional localised step texts and
 events, and one `event.json` per event declaring the lowest event version its contents
-need:
+need. Text shown to people is a *localised text*: a string, or `{"en": "...", "fr":
+"..."}` with English required. The fields of version 1.0.0, as a guide for whoever
+prepares a folder (the schemas are normative):
+
+**`analysis.json`** (`"format": "fireplan-flame-analysis"`, `"version": "1.0.0"`)
+
+| Field | Content |
+|---|---|
+| `title`, `date` | The test; the date is optional (`YYYY-MM-DD`) |
+| `sitePlan` | The site plan file |
+| `timeBase` | `label` (for example `t_clock`) and an optional `description`: the clock every file of the test uses |
+| `cameras` | 1 to 8 of `{id, planCameraId, label?}`: an id used in file names, the camera object in the site plan, a display name (the plan's name when absent) |
+| `steps` | Optional. Per step id (`cameras`, `frames`, `segmentation`, `reconstruction`, `size`, `hrr`, `limitations`): `{title?, text, watchFor?}`, all localised |
+| `events` | 1 or more of `{id, label, path}`: the event's manifest |
+
+**`event.json`** (`"format": "fireplan-flame-event"`, `"version": "1.0.0"`)
+
+| Field | Content |
+|---|---|
+| `id`, `label` | As listed in `analysis.json` |
+| `onset_s` | The onset on the time base. The board shows time from the onset first, negative before it |
+| `cameras` | The event's camera ids, in display order (2 to 4 in practice) |
+| `instants` | `{t_s: [...], stem: [...]}`: the instants with pictures and a hull, finite and strictly increasing, and a unique file stem for each |
+| `files` | Path templates with `{cam}` and `{stem}`: `display` (required), `frame` (full resolution, optional), `closeup` (optional), `outlines` (per camera), `hull` (per instant) |
+| `images` | Per camera `{size_px, display_px, closeup?}`: the full-resolution size, which must equal the plan camera's resolution for the hull to be drawn over the picture; the display size; and an optional close-up, a fixed rectangle of the full-resolution picture around the flame over the whole event, with the size of its copies. In a wide view the flame can be a few dozen pixels of a display copy, so the close-up is cut from the full-resolution frames |
+| `hull` | `{voxelSize_m, frame: "plan"}` |
+| `series` | `{id, label, role, quantity, unit, file, time, value, basis?, note?}`. `role`: `measured`, `reconstructed` or `estimated`. `quantity` and `unit`: `hrr` kW, `volume` m3, `area` m2, `height` m. `basis` (heat release rate only): `convective` or `total` |
+| `quality` | Optional instant indices: `noHull` (a flame is seen but the hull is empty) and `outsideFrame` per camera (the flame reaches the picture's edge) |
+| `keyMoments` | Optional `{t_s, label}` |
+| `notes` | Optional localised text per step id, for this event only |
+
+Each event version and what it adds:
 
 | Event version | Additions |
 |---|---|
@@ -204,7 +236,8 @@ Target 1920 × 1080; stays usable at 1280 × 720 (see Known limits).
 ## 8. Test data
 
 - **Synthetic test** (`fixtures/flame-analysis/`, generated by
-  `tools/build_synthetic_flame_event.py` using NumPy and the standard library only): a
+  `tools/build_synthetic_flame_event.py`, which needs the reader's dependencies, NumPy
+  and jsonschema: `python -m pip install -e ./python`): a
   small site with a 0.4 m square pan, back wall, hood, two heat flux gauges and four
   calibrated cameras (`camA`, `camB`, portrait `camC`, and portrait MWIR `ir`). `E1`
   (event format 1.4.0) exercises three hull views, smoothed meshes, the IR camera with

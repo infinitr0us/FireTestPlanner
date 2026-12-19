@@ -12,21 +12,26 @@ python -m pip install -e "./python[dev]"   # from a repo checkout, including pyt
 
 ## Loading, checks and format versions
 
-A plan declares the lowest format version its contents require, so a file that uses no
-post-1.0 features still declares `"1.0.0"`.
+The version a plan declares is derived, never chosen: the writer emits the higher of the
+file's current declaration and the lowest version its contents require, except that a
+1.7.0 declaration falls back once no 1.7 feature remains ([CONVENTIONS.md](../CONVENTIONS.md)
+section 8). A new plan that uses no post-1.0 features declares `"1.0.0"`.
 
 ```python
 from fireplan import Plan
 
 p = Plan.load("fixtures/pool-fire-camera-row.ftp.json")
 p.format_version                  # version declared in the file
-p.effective_version               # lowest version the current contents require
+p.effective_version               # version the writer will emit
 p.validate_schema()               # validates against effective_version
 p.check()                         # hood capture, framing, instruments, plan hygiene
 ```
 
-Pass an explicit version to test compatibility with an older reader (for example,
-`p.validate_schema("1.0.0")` raises `PlanError` if the plan uses 1.1+ features).
+Pass an explicit version to check the plan against that schema, as an older reader
+would. For this fixture, `p.validate_schema("1.0.0")` raises `PlanError` because the 1.0
+burner schema rejects `radiativeFraction`. This is not a feature detector: an older
+schema still accepts a newer object type through its unknown-object rule (CONVENTIONS
+section 6).
 
 ## Cameras, frames and projection
 
@@ -210,7 +215,7 @@ analysis = FlameAnalysis.load("fixtures/flame-analysis")
 analysis.check()                        # [] when no errors or warnings
 event = analysis.event("E1")
 t, q = event.read_series("hood")        # time (s) and heat release rate (kW)
-idx = event.index_at(101.0)             # instant index nearest 101.0 s
+idx = event.index_at(101.0)             # last instant at or before 101.0 s (None before the first)
 rings = event.outlines("camA")[idx]     # list of (K, 2) outline polygons
 voxels = event.hull(idx)                # (M, 3) metres in the plan frame
 verts, faces = event.mesh(idx)          # smoothed surface triangles (event 1.1+)
