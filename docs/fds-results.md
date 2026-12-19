@@ -1,7 +1,7 @@
 # FDS simulation results
 
-This workspace is for inspecting recorded simulation output. The existing **Import
-FDS…** command still converts input geometry into an editable test plan.
+Use **FDS ▾ › FDS results…** in the toolbar to inspect recorded simulation
+output. **FDS ▾ › Import FDS…** converts input geometry into an editable plan.
 
 ## External results and coordinate system
 
@@ -9,8 +9,11 @@ The public `room_corner` case in `fixtures/fds/room_corner.fds` was written for
 this repository. It models an ISO 9705-style room and an exterior region with two
 uniform 0.1 m meshes, a shortened 60 s propane-burner programme, and a combustible
 lining. Its FDS 6.9.1 run supplies both the input-import and results regressions.
-The complete run records 16 slice files, ten boundary files, six Smoke3D files,
-and device/HRR CSVs. See [the fixture README](../fixtures/fds-results/README.md)
+The complete run records 61 frames in each of 16 slice files, ten boundary files
+and six Smoke3D files, plus device and HRR histories. The bundled
+`fixtures/fds-results/` subset keeps three samples from each of 14 fields and
+three rows per history file (see [Regression data](#regression-data)).
+See [the fixture README](../fixtures/fds-results/README.md)
 for the geometry, limitations, provenance and commands to regenerate it.
 The metadata, rather than filename numbering or the requested end time, determines
 the quantities, mesh associations and actual recorded frames.
@@ -57,10 +60,13 @@ solver or an assessment of the simulation's physical validity.
 
 ## Use it
 
-1. Click **FDS results…** in the main toolbar.
-2. Desktop: choose the simulation’s `.smv` file. Browser: choose its output
-   folder, then select a metadata file if there is more than one.
-   No files are uploaded to a remote service.
+1. In the toolbar, choose **FDS ▾ › FDS results…**.
+2. Open the case locally. No files are uploaded.
+   - In the **desktop app**, click **Open .smv file…** and pick the simulation's metadata
+     file. For the bundled example, select `fixtures/fds-results/room_corner.smv`.
+   - In a **browser tab**, click **Choose results folder…** and select the folder
+     containing the `.smv` and its outputs, such as `fixtures/fds-results/`. If
+     several `.smv` files are present, select one and click **Open simulation**.
 3. Choose a **Recorded field** and **Mesh coverage**. Request 1/2 labels identify the original `&SLCF` request; one request can
    produce multiple mesh-local planes at different coordinates.
 4. Drag the time slider, step frames, or press Play. Click or Tab to the simulation
@@ -80,9 +86,9 @@ Color scales are fixed across playback, initialized from FDS `.bnd` bounds when
 available. Enter a different range or choose **Scale to this frame**; the resulting
 range remains fixed until changed. Nonfinite scalar values are not colored as zero.
 Values are shown to four significant figures, in exponent form below 0.01 and from
-10⁶, so a soot or species legend does not read "0 — 0".
+10⁶, so small nonzero values at both ends of a soot or species legend remain distinct.
 
-| Recorded output in the supplied run | Display |
+| Recorded output in the complete room_corner run | Display |
 | --- | --- |
 | Temperature on two requested X planes | Cell-centered scalar maps at actual mesh positions |
 | U, V, W velocity on those planes | Separate scalar maps in m/s; vector arrows are not implemented |
@@ -124,10 +130,12 @@ says how many files end part-way through a frame, a smoke index that runs ahead 
 data is cut to the frames present, and a CSV's partial last row is dropped with a
 warning. Nonmonotonic/restarted timelines are unsupported.
 
-Outputs the `.smv` names in a subfolder (FDS `RESULTS_DIR`) are read from there,
-on the desktop as in a browser folder pick. A path that would leave the case folder
-(`..`, a drive or an absolute path) skips that one output with a warning; the rest of
-the case still opens.
+Both shells follow subfolder paths named in the `.smv` (FDS `RESULTS_DIR`).
+The desktop app inventories supported files beside the `.smv` and adds the
+named subfolder outputs and their `.bnd` and `.sz` sidecars without walking
+subfolders recursively. The viewer skips absolute paths, drive-qualified paths
+and paths with a `..` segment with a warning. The rest of the case still opens.
+
 The time-range scrubber follows the first selected mesh; other selected meshes use
 their nearest available frame, report differing sample times and hide outside their
 coverage. Longer recordings on another mesh can be inspected by selecting that mesh.
@@ -182,8 +190,7 @@ appearance data, not a quantitative value readout. Encoding source:
 [FDS 6.9.1 constants](https://github.com/firemodels/fds/blob/FDS-6.9.1/Source/cons.f90)
 and [Smoke3D writer](https://github.com/firemodels/fds/blob/FDS-6.9.1/Source/smvv.f90).
 
-Desktop sessions inventory only result files beside the selected metadata file,
-without walking subfolders. Failed opens retain an Open button. The plan's render
+Failed opens retain an Open button. The plan's render
 loop and reconstruction clock are held while the results dialog is open, then resume
 without catching up the elapsed wall time. A short successful byte response is logged
 with file, offset, expected length and actual length, and retried once.

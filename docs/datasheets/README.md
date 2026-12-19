@@ -9,8 +9,9 @@ same way.
 
 The documents are their publishers' copyrighted material and are not redistributed in
 this repository. Download them from the pages below (on a FLIR product page the
-datasheet is under *Resources*). For the first two sheets, the SHA-256 identifies the
-exact revision the presets were checked against; a later revision may differ. The
+datasheet is under *Resources*). The SHA-256 values for the FLIR A8300sc and
+FLIR A400 / A500 / A700 Science Kits datasheets identify the exact revisions
+checked against the presets. Later revisions may differ. The
 documents added on 2026-11-02 are pinned by the revision or date each one carries
 rather than by a checksum, because they were checked as published, without a local
 copy to hash. Where a manufacturer's own document is hosted by a distributor, the
@@ -26,7 +27,7 @@ table says so.
 | FLIR T650sc support page | [FLIR support page](https://www.flir.com/support/products/t650sc/) | Undated; read on 2026-11-02. Marks the T650sc **Discontinued** and lists the lenses as accessories with their part numbers: T198166 (7°, 88.9 mm), T197914 (15°, 41.3 mm), T197922 (25°, 24.6 mm), T197915 (45°, 13.1 mm), T198065 (80°, 6.5 mm), and three close-up lenses. It calls the integrated lens "18 mm (25°)", which its own T197922 entry contradicts. | Part numbers of the `flir-t650sc-*` presets |
 | FLIR T197914, IR lens 15° | [Datasheet](https://tester.co.uk/files/get/download/id/2612/flir-t197914-thermal-camera-lens-datasheet.pdf), a FLIR-authored copy hosted by the distributor Tester | Read from its indexed text. Prints 41.3 mm, 15° × 11° (19° diagonally) and a 500 mm minimum focus distance. | `flir-t650sc-15deg` |
 | FLIR A400 / A500 / A700 Science Kits datasheet (`flir-a400-a500-a700-science-kits.pdf`, SHA-256 `ec7b4b65ce871d8f746368fb0b98d66fedac755f749738864d3a425a48a1e406`) | [FLIR A400/A700 Science Kits product page](https://www.flir.com/products/a400-a700-science-kits/) | Rev. 10/26/23. One sheet for three bodies, so several rows read "camera dependent" without saying which value belongs to the A700. | The A700's resolution, band and frame rate, which agree with sheet 85903-0102 below. No longer the source of its pitch or of any focal length. |
-| FLIR A700 24° f/1.0 Professional Science Kit datasheet, P/N 85903-0102 | [FLIR datasheet page, with PDF download links](https://support.flir.com/dsdownload/assets/85903-0102-en-us.html) | Revision 98866, modified 2024-08-21. Specific to the A700 body: prints 640 × 480, the 12 µm pitch, 7.5–14 µm, 30 Hz and the 18 mm lens. | The A700 body (all five `flir-a700-*` presets); the focal length of `flir-a700-24deg` |
+| FLIR A700 24° f/1.0 Professional Science Kit datasheet, P/N 85903-0102 | [FLIR datasheet page, with PDF download links](https://support.flir.com/dsdownload/assets/85903-0102-en-us.html) | Revision 98866, modified 2024-08-21. Specific to the A700 body: prints 640 × 480, the 12 µm pitch, 7.5–14 µm, 30 Hz and the 18 mm lens. | The A700 body (all six `flir-a700-*` presets); the focal length of `flir-a700-24deg` |
 | FLIR T300095, IR lens 6° with case | [FLIR product page](https://www.flir.com/products/t300095-lens-6-degree-with-case/) (undated); [datasheet](https://assets.testequity.com/te1/Documents/pdf/flir/flir-t300095-datasheet.pdf), a FLIR-authored copy hosted by the distributor TestEquity | Datasheet revision 79192, modified 2021-09-08. Prints 70 mm, 6° × 4.5° and distortion below 4.2%. | `flir-a700-6deg` |
 | FLIR T300241, IR lens 14° | [FLIR product page](https://www.flir.com/products/t300241/) (undated); [datasheet](https://www.apliter.com/wp-content/uploads/2022/02/lente-IR-14o-A400-A500-A700-ficha-tecnica.pdf), a FLIR-authored copy hosted by the distributor Apliter | Datasheet revision 79639, © 2022. Prints 29 mm and 14° × 10°. The copy could not be fetched directly when it was checked; its indexed text was read. | `flir-a700-14deg` |
 | FLIR T300239, IR lens 42° | [FLIR product page](https://www.flir.com/products/t300239/) | Undated web page with no revision. Prints 10 mm and 42° × 32°. | `flir-a700-42deg` |
@@ -49,12 +50,12 @@ inferred from an angle and labelled as such.
 
 | Preset field | Value | Where it comes from |
 |---|---|---|
-| `resolution_px` | 1280 × 720 | printed — "Resolution" |
-| detector pitch | 14 µm | printed — "Detector Pitch" |
-| `sensor_mm` | 17.92 × 10.08 | derived — 1280 × 14 µm, 720 × 14 µm |
-| `focalLength_mm` | 17, 25, 50, 100, 200 | printed — "Available Lenses: 17 mm, 25 mm, 50 mm, 100 mm, 200 mm" on the A8303sc sheet (P/N 29244-203); the 2015 A8300sc sheet stops at 100 mm |
-| `spectralBand_um` | 3.0 – 5.0 | printed — "Spectral Range" |
-| `framerate_hz` | 60 | printed — "Max Frame Rate: 60Hz @ Full Window" |
+| `resolution_px` | 1280 × 720 | printed under "Resolution" |
+| detector pitch | 14 µm | printed under "Detector Pitch" |
+| `sensor_mm` | 17.92 × 10.08 | derived from 1280 × 14 µm and 720 × 14 µm |
+| `focalLength_mm` | 17, 25, 50, 100, 200 | printed under "Available Lenses" on the A8303sc sheet (P/N 29244-203). The 2015 A8300sc sheet stops at 100 mm. |
+| `spectralBand_um` | 3.0 – 5.0 | printed under "Spectral Range" |
+| `framerate_hz` | 60 | printed as "Max Frame Rate: 60Hz @ Full Window" |
 | field of view | per lens, below | derived from the sensor and the lens; the sheets print no field of view |
 
 Nothing is back-solved here: the lenses are designated by focal length, and the pitch
@@ -97,11 +98,11 @@ The body, from the A700's own science-kit sheet (P/N 85903-0102, revision 98866)
 
 FLIR designates these lenses by angle, and the multi-body sheet names them only that
 way (24° included; 6°, 14°, 42° and 80° optional). The "17 mm" on that sheet is a
-minimum focus distance in macro mode, not a focal length. FLIR does print a focal length
-for every one of them elsewhere: the 24° lens on the A700 sheet, and each optional lens
-on its own product page and, except the 42°, its own datasheet; the second 24° lens,
-T300240, on its product page and on kit sheet 85902-0102. All six presets therefore
-store a printed focal length, and nothing is back-solved. They carry
+minimum focus distance in macro mode. For the two 24° lenses, the A700 Professional
+Science Kit sheets give 18 mm f/1.0 for 85903-0102 and 17 mm f/1.3 (T300240)
+for 85902-0102. Each optional lens has a focal length on its product page and,
+except for the 42° lens, its own datasheet. All six presets therefore store a
+printed focal length. They carry
 `"body": "FLIR A700"` and differ in focal length only; the palette lists the camera
 once and places the 18 mm 24° lens (`"bodyDefault": true`), and the inspector offers
 the others under **Lens**.
@@ -129,13 +130,14 @@ shows the third column below and not the angle FLIR prints:
 | 80° | 5 mm | 75.05° × 59.88° | 80° × 63° | 4.58 mm |
 
 All derived: `2·atan(sensor / 2f)` for the field of view, and `7.68 / (2·tan(h / 2))`
-for the last column. The 24° and 42° lenses agree with their angles to within
-rounding. The 6°, 14° and 80° lenses do not: under an ideal pinhole the printed focal
-length and the printed angle differ by 0.3° to 5° horizontally, and no source found
-says whether the angles are rounded, include distortion or follow another convention.
-The T300095 sheet allows distortion below 4.2%. The presets keep the printed focal
-length, because that is the lens on the camera. Read the field of view of these three
-as a framing estimate, and calibrate before using them for reconstruction.
+for the last column. The 18 mm 24° lens (kit 85903-0102) and the 42° lens agree
+with their angles to within rounding. For the 17 mm 24° lens (kit 85902-0102)
+and the 6°, 14° and 80° lenses, the horizontal differences range from 0.3° to
+5°. No source found says whether the angles are rounded, include distortion or
+follow another convention. The T300095 sheet allows distortion below 4.2%.
+The presets keep the printed focal length because that is the lens on the camera.
+Treat the field of view of these four lenses as a framing estimate and calibrate
+before using them for reconstruction.
 
 **The two 24° lenses.** FLIR sells two lenses designated 24° for this body, and both are
 presets. The palette places the f/1.0 lens of science kit 85903-0102, which that sheet
@@ -145,11 +147,10 @@ designation because the multi-body sheet prints no focal length. The other is T3
 it gives 25.46° × 19.23°, about 1.5° wider than its printed 24° × 18°. Only the lens
 itself says which of the two is fitted, so check the barrel and pick it under **Lens**.
 
-The same kit sheet lists a dual-FOV lens, T300586 (17/29 mm, 24°/14°). It is the 17 mm
-and the 29 mm lens in one barrel, so a camera fitted with it takes one of those two
-entries under **Lens**, whichever setting is used. The 2.0× macro lens (T300238) and the
-24° lens's macro mode are close-up options for small targets, not standoff lenses, and
-are not presets.
+The 85902-0102 kit sheet also lists a dual-FOV lens, T300586 (17/29 mm, 24°/14°).
+It combines the 17 mm and 29 mm lenses in one barrel. Select the corresponding
+setting under **Lens**. The 2.0× macro lens (T300238) and macro mode are close-up
+options for small targets and have no standoff presets.
 
 ## FLIR K65
 

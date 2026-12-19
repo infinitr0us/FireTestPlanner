@@ -81,7 +81,7 @@ plan and simulation coordinates have been aligned.
 | Gas temperature / thermocouple | green `#10b981` | filled circle |
 | Surface temperature | the same temperature green | hollow diamond |
 | Heat-flux measurement | red `#ef4444` | filled square |
-| Velocity / bi-directional probe | cyan `#06b6d4` | short tube / bar along the axis; magnitude has a point glyph |
+| Velocity / bi-directional probe | cyan `#06b6d4` | fixed horizontal bar for U, V, W and magnitude. The 3D plan draws a tube along the recorded axis or a sphere when the axis is unstated. |
 | Gas sampling / species fraction | violet `#c084fc` | open ring |
 | Load / mass measurement | amber `#f59e0b` | flat square platform; no FDS results counterpart |
 | Other numerical probe | light neutral `#e2e8f0` | hollow circle with dark halo |
@@ -298,12 +298,15 @@ The flame bar retains its cube count and height legend; results retain Fit, fiel
 coverage and their own scientific scale. Sharing a small set of controls does not
 require merging the two playback systems.
 
-The **fire clock** is the same editor bar, not a second one. A plan with a burner
-curve and no loaded flame sequence gets it (`aria-label` "Fire clock", scrubber
-"Fire clock time", no height legend): its marks are a round step of about 1 % over
-the curves' span, and the readout is `Q = 168.8 kW at t = 60.0 s · flame 1.23 m`
+The **fire clock** shares the editor playback bar. Any reconstructed flame
+object, even unlinked or unloaded, gives the bar the `aria-label` "Flame playback"
+and a height legend. With a burner curve and no flame object, the bar is labelled
+"Fire clock" and has no height legend. The scrubber follows the active clock.
+With a curve and no loaded frames it is labelled "Fire clock time" and uses a
+round step of about 1 % over the curves' span. The readout is
+`Q = 168.8 kW at t = 60.0 s · flame 1.23 m`
 (the total over burners, and the tallest flame, when there are several). When a
-flame is loaded there is still one clock, the flame's, and its readout gains the
+flame is loaded, the scrubber is labelled "Frame" and the flame readout gains the
 same `Q = … · flame …` part. The predicted cone and plume take each burner's Q(t)
 once the clock is played or moved; paused at the first mark, where a plan opens and
 where Home returns, the clock is at rest and the cone shows the peak the checks and
@@ -626,11 +629,10 @@ the print block in `styles.css`; the page is A4 portrait with 14 mm margins.
 ## Regression checks and color-literal guard
 
 `npm test` includes imported-device color parity across plan, builders and results,
-transport key policy, and a zero-private-color-literal guard on the migrated device,
-results-dialog, plot-panel, reconstruction and instrument plot, test data dialog,
-burner curve editor, playback bar and palette consumers. The guard is focused on
-these consumers; it does not claim to count shader data colors, print ink or all
-legacy geometry literals. New screen colors belong in `styles.css :root`, and new
+transport key policy and a guard against private color literals. The list in
+[`core/visual.test.ts`](../web/src/core/visual.test.ts) defines which files the
+guard checks. It does not cover shader data colors, print ink or all legacy
+geometry literals. New screen colors belong in `styles.css :root`, and new
 instrument defaults in `core/visual.ts`.
 
 See `web/browser-tests/README.md` for the repeatable DOM/WebGL and native-key checks.

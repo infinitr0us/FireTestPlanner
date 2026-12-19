@@ -11,10 +11,11 @@ Its linked video is a 6 s, 640×360 H.264 test pattern with no audio, captioned
 “FireTestPlanner synthetic example video”. It is assigned to GoPro only to
 demonstrate linking, with no camera provenance or synchronization with the CSV.
 
-Select a burner, camera, heat flux gauge or thermocouple. **Linked files** appears
-near the top of the inspector. Cameras accept multiple videos; the other three
-types accept multiple spreadsheets. A thermocouple rake links its data at the
-object level, so a workbook can contain one column per bead.
+Select an object and look for **Linked files** in the inspector. Cameras accept
+videos. Burners, heat flux gauges, thermocouples, velocity probes, gas sampling
+points and load cells accept spreadsheets. A rake links a workbook once for
+all its beads. A [reconstructed flame](flame-playback.md) has its own inspector
+section for a single `voxelSequence` folder.
 
 1. Click **Link spreadsheets…** or **Link videos…** and select the original files.
 2. Optionally give each link a label, such as “Run 2” or “Radiometric recording”.
@@ -63,9 +64,15 @@ CSV time are not synchronized.
 
 ## Files and portability
 
-Supported spreadsheets: CSV, TSV, XLSX, XLS and ODS. Workbooks can be linked and
-opened in their default application; export a workbook to UTF-8 CSV to plot it.
-Supported videos: MP4, M4V, MOV, AVI, MKV, WMV, WebM, MPG, MPEG, MTS and M2TS.
+**Linked files** accepts CSV, TSV, TXT, XLSX, XLSM, XLS and ODS spreadsheets.
+Only CSV and TSV linked to a burner can supply a reconstruction plot snapshot.
+
+To plot measured or simulated channels on instruments, use
+[**Test data…**](test-data-design.md). Its reader accepts XLSX and XLSM
+workbooks and CSV, TSV and TXT tables. For XLS and ODS, first save a copy in
+a supported format. Linking a workbook alone does not map its columns.
+
+Cameras accept MP4, M4V, MOV, AVI, MKV, WMV, WebM, MPG, MPEG, MTS and M2TS.
 The default video application determines codec support, including proprietary IR
 recordings converted to one of these formats.
 
@@ -86,17 +93,18 @@ components are removed from linked paths in the exported copy, including paths o
 other drives or network shares. Relink originals to access them in the viewer. It
 does not bundle videos or workbooks. Names, labels and other plan text are retained;
 review those before sharing if they contain private information.
-No external file opens or refreshes automatically when a plan is loaded, and a
-reconstructed flame's frames are read on opening only from a local folder (see
-[flame playback](flame-playback.md)). Explicit Open, Show in folder, Refresh, Relink
-and Load frames actions on network paths contact that host.
+
+Opening an external program always takes a click. For automatic reads of local
+flame frames and test data, network paths and browser reselection, see the
+[table in CONVENTIONS section 10](../CONVENTIONS.md#10-linked-test-files-13).
+Explicit actions on network paths can contact the host.
 
 ## Python and the file format
 
-Format **1.3.0** adds `linkedFiles` to these four object types. Older plans keep
-their existing version unless they use the new feature. `camera.recording` remains
-reserved: clock synchronization, checksums and a reconstruction pipeline are separate
-from these file references.
+Format **1.3.0** introduces `linkedFiles`. Reconstructed flames require 1.4.0,
+and velocity probes, gas sampling points and load cells require 1.7.0. See
+[CONVENTIONS section 8](../CONVENTIONS.md#8-declaring-a-version) for how the
+writer selects a version. `camera.recording` remains reserved.
 
 ```python
 from fireplan import Plan
