@@ -96,10 +96,14 @@ keeps the 130 kW steady-state figure for a 1 ft pan.
 
 ### What you can put in a plan
 
-Cameras, a burner, a calorimeter hood, walls, ceilings, **obstructions** (the box that
-is neither), **heat flux gauges** and **thermocouples** (one bead, or a rake of them on
-one support). Cameras carry a zoom factor as well as a lens, and every instrument is
-checked against the fire it is pointed at rather than merely placed.
+Cameras, burners (one primary burner at the origin, plus additional burners when a test
+has more than one), a calorimeter hood, walls, ceilings, **obstructions** (the box that
+is neither), **heat flux gauges**, **thermocouples** (one bead, or a rake of them on
+one support), **velocity probes**, **gas sampling points**, **load cells** and
+**reconstructed flames**. Cameras carry a zoom factor as well as a lens. Checks go
+beyond placement: camera framing, the exposure of each heat flux gauge and the
+temperature at each bead are judged against the fire, and probes and load cells are
+checked for where they stand.
 
 ### Cameras this build has never heard of
 
@@ -152,10 +156,11 @@ python -c "from fireplan import Plan; Plan.from_fds('fixtures/fds/room_corner.fd
 ```
 
 The sample in `fixtures/fds/`, an ISO 9705 style room corner case written for this
-repository, converts to 4 walls with a door, a ceiling, a 300 kW burner and 17
-instruments. The plan's own checks immediately report that the mean flame tip comes
-within 0.01 m of the ceiling and that four gauges sit inside the near field, which is
-the point of importing it here rather than reading it there.
+repository, converts to 4 walls with a door, a ceiling, a 300 kW burner and 20
+instruments (13 gauges, four six-bead rakes and three velocity probes). The plan's own
+checks immediately report that the mean flame tip comes within 0.01 m of the ceiling
+and that four gauges sit inside the near field, which is the point of importing it here
+rather than reading it there.
 
 The origin moves: this format measures everything from the burner centre at floor
 level, so an import re-origins and keeps the shift in `meta.source.originOffset_m`.
@@ -192,9 +197,11 @@ Results stay external: plan Save and Share do not embed the simulation output.
 ### Connecting the plan to recorded test data
 
 Select a burner, camera or sensor and use **Linked files** in its inspector. Cameras
-link videos; burners, heat flux gauges and thermocouple rakes link spreadsheets. The
-desktop app provides **Open**, **Show in folder** and **Relink**. Save As preserves
-the targets, and moving a plan together with its data folder preserves relative links.
+link videos; burners, heat flux gauges, thermocouples, velocity probes, gas sampling
+points and load cells link spreadsheets (and a reconstructed flame links a folder of
+voxel frames). The desktop app provides **Open**, **Show in folder** and **Relink**.
+Save As preserves the targets, and moving a plan together with its data folder
+preserves relative links.
 
 A burner CSV with `timestamp_s`, `volume_m3` and `surface_area_m2` columns produces
 two aligned plots in the upper right of the viewport, with a shared sample slider. The
@@ -211,11 +218,18 @@ hand-processed sheets with several header rows), a CSV, or an FDS `_devc.csv` /
 `_hrr.csv`. It shows how the file was read, offers the ignition time written in the
 workbook's processed sheets, and maps columns to gauges, thermocouple beads, probes,
 gas points, load cells and burners. A gauge logged in volts takes its calibration
-constant from the channel name (`..._23.17kW/m2permV`), and an FDS run of a plan
-exported to FDS maps itself by device name. Selecting an instrument then plots its
-measured series (solid), its simulated series (dashed), the plan's prediction and the
-gauge's range, against seconds from ignition. The plan records the mapping, never the
-samples; **Share…** embeds them. See [docs/test-data-design.md](docs/test-data-design.md).
+constant from the channel name (`..._23.17kW/m2permV`), and an FDS `_devc.csv` offers
+mapping suggestions for exact matches to instrument names and exported device IDs. It
+skips ambiguous matches, and suggests a gas sampling point only when exactly one channel
+matches it. Check the quantity, species and mapping before comparing. Selecting a
+gauge, thermocouple or burner then plots its measured series (solid) and its simulated
+series (dashed) against seconds from ignition, with the plan's prediction and a gauge's
+range. Probes, gas sampling points and load cells can be mapped but have no plot or
+prediction. The plan records the mapping, never the samples;
+**Share…** embeds only loaded, mapped series (at most 2,000 points each, skipping
+whole sources past a 5,000,000-byte budget). Load the data before exporting and check
+the exported page; see [CONVENTIONS.md](CONVENTIONS.md) section 12 and
+[docs/test-data-design.md](docs/test-data-design.md).
 
 ### A fire that changes
 
@@ -227,11 +241,18 @@ flame through it, and the instrument plots draw the prediction as a curve.
 
 ### Writing the instruments back to FDS
 
-**FDS ▾ › Export to FDS…** writes the plan's gauges, thermocouple beads, velocity probes and gas
-sampling points as `&DEVC` lines, in the source FDS file's frame and under its device
-IDs when the plan came from an import. Wall-mounted gauges and surface thermocouples
-get their `IOR`. Geometry is not written: a model needs a mesh and surfaces the plan does
-not hold. FDS 6.9.1 accepts the result (`tools/check_fds_device_export.py`).
+**FDS ▾ › Export to FDS…** writes the plan's gauges, thermocouple beads, velocity probes
+and gas sampling points as `&DEVC` lines (load cells are written as comments), in the
+source FDS file's frame when the plan came from an import. Device IDs are built from
+instrument names, cleaned and de-duplicated, with `<name>_<species>` per gas species.
+A single device usually keeps its source ID. A rake gets its source IDs back, without
+zero padding, when they share a prefix and their numbers increase by one from the
+lowest bead to the highest. Cleaning, duplicate names and co-located gas devices that
+merged on import can still change IDs (CONVENTIONS section 9), so check quantity,
+species and channel mapping before comparing a run. Wall-mounted gauges and surface
+thermocouples get their `IOR`. Geometry is not written: a model needs a mesh and
+surfaces the plan does not hold. FDS 6.9.1 accepts the result
+(`tools/check_fds_device_export.py`).
 
 ### After setup: as built, and the next test
 
@@ -267,10 +288,13 @@ view at that moment.
 
 The plan stores a reference and a manifest, never the voxels. The desktop app reads the
 frames as the plan opens (from a network share only on **Load frames**, so opening a
-plan never contacts another machine), and **Share…** embeds them in the exported page
-(the Example's 80 frames are 64 KB packed). Placement checks say when a hull sits below
-the floor or away from its burner, which means the reconstruction frame was not the
-plan frame, and the object's transform is the correction. See
+plan never contacts another machine), and **Share…** embeds loaded frames up to a
+separate 25 MiB packed budget (the Example's 80 frames are 64 KB packed). Unloaded
+frames may be left out and an oversized flame prompts to export without them, so load
+the frames first and check the exported page. Placement checks say when a hull sits
+below the floor or away from its burner, which means the reconstruction frame was not
+the plan frame, and the object's transform is the correction. See
+[CONVENTIONS.md](CONVENTIONS.md) section 12 and
 [docs/flame-playback.md](docs/flame-playback.md).
 
 ```python
@@ -283,46 +307,53 @@ seq.voxels(55.0)                     # (25639, 3) centres at t = 55 s
 ### Reviewing a fire filmed by several cameras
 
 **Flame analysis…** opens a read-only board for a flame analysis folder: a processed
-test (two to four calibrated cameras, one or more events) described by an
-`analysis.json` and one `event.json` per event (format in
-[CONVENTIONS.md](CONVENTIONS.md) section 13). In the desktop app pick the
-`analysis.json`; in a browser tab choose the folder. The board never touches the plan
-that is open.
+test (1 to 8 cameras in total; each event shows at least one ordinary camera, typically
+2 to 4, and since event format 1.3 up to 4 others from the same list as radiometric
+thermal cameras; one or more events) described by an `analysis.json`
+and one `event.json` per event (format in [CONVENTIONS.md](CONVENTIONS.md) section 13).
+In the desktop app pick the `analysis.json`; in a browser tab choose the folder.
+**Open another analysis…** switches to a different folder without leaving the board.
+The board never touches the plan that is open.
 
-For the chosen event it shows, on one clock: each camera's picture (a close-up around
-the flame or the whole picture, with the flame outline on request; a click opens the
-full-resolution frame), the 3-D flame inside the site plan with the cameras' view
-cones, plots of heat release rate (measured and estimated), flame volume, surface area
-and height with the key moments and the instants a quality flag marks, and key numbers
-(peaks, heat released, each estimate against the measurement). **Hull check** draws
-the 3-D flame through each camera over its picture and says how much of the flame
-outline it covers. The plot bar switches the first plot to **Heat released** (MJ
-since the first instant), passes the estimates through the hood's response time
+For the chosen event it shows, on one clock: each ordinary camera's picture (a close-up
+around the flame or the whole picture, with the flame outline on request; a click opens
+the full-resolution frame, or the display copy when a delivery has none), any
+radiometric IR camera's temperature picture (event 1.3), the 3-D flame inside the site plan with the cameras' view cones, plots of heat release
+rate (measured, estimated, and reference lines in event 1.4), flame volume, surface
+area, height, heat flux gauges (event 1.2) and radiant power (event 1.3) with the key
+moments and the instants a quality flag marks, and key numbers (peaks, heat released,
+each estimate and reference against the hood). **Hull check** draws the 3-D flame
+through each camera over its picture and says how much of the flame outline it covers.
+The **Plots** toggle shows or hides the plot column. The plot bar switches the first
+plot to **Heat released** (MJ since the first instant), passes the estimates and
+references through the first measured heat release rate's (the hood's) response time
 (**As the hood sees it**, when the folder gives one) so their timing compares with the
-hood's, and adds **Heskestad height**, the pool-fire correlation's mean flame height
-from the hood record, beside the 3-D flame's top. When the folder has meshes, the 3-D
-flame can be drawn as a smoothed **Surface** instead of cubes. Six step buttons, from
-the cameras to the heat release rate, open the folder's own explanation of each step,
-with what to watch for and notes on this event. Playback runs from ×0.25 to ×5.
-**Export video…** writes an MP4 for slides (H.264, which PowerPoint plays): the full
-board, the cameras with the 3-D view, or the 3-D view with the plots, at 1920 × 1080 or
-1280 × 720, over the whole event or between two key moments, in real time or slowed to
-×0.5 or ×0.25. It is encoded by the browser engine itself, so nothing needs installing;
-**PNG** saves the board at the current instant the same way.
-`fixtures/flame-analysis/` is a synthetic test to try it on; the design is in
-[docs/flame-analysis-board-design.md](docs/flame-analysis-board-design.md).
+hood's, adds **Heskestad height** (the pool-fire correlation's mean flame height from
+the hood record) beside the 3-D flame's top, and toggles **Draw as it plays** so each
+line ends at the playback time. When the folder has meshes, the 3-D flame can be drawn
+as a smoothed **Surface** instead of cubes. Six step buttons, from the cameras to the
+heat release rate, open the folder's own explanation of each step, with what to watch
+for and notes on this event. Playback runs from ×0.25 to ×5. **Export video…** writes
+an MP4 for slides (H.264, which PowerPoint plays): the full board, the cameras with the
+3-D view, or the 3-D view with the plots, at 1920 × 1080 or 1280 × 720, over the whole
+event or between two key moments, in real time or slowed to ×0.5 or ×0.25. Video export
+requires WebCodecs H.264 in the browser engine (WebView2 and current Chrome or Edge
+include it; there is no ffmpeg fallback); **PNG** saves the board at the current
+instant. `fixtures/flame-analysis/` is a synthetic test to try it on; see
+[docs/flame-analysis-board-design.md](docs/flame-analysis-board-design.md) for the full
+board guide.
 
 ```python
 from fireplan.flame_analysis import FlameAnalysis
 analysis = FlameAnalysis.load("fixtures/flame-analysis")
-analysis.check()                     # [] when the board can show every event
+analysis.check()                     # list of issues (errors and warnings); drawing pictures is separate
 t, q = analysis.event("E1").read_series("hood")
 ```
 
 ## Read a plan in Python
 
 ```bash
-pip install -e python/      # or just run pytest from the repo root
+python -m pip install -e "./python[dev]"   # installs fireplan and pytest into your test interpreter
 ```
 
 The wheel carries its own copy of the schemas (`fireplan/schemas/`, a byte-identical
@@ -368,11 +399,12 @@ ends are explicit; neither has to remember the other's choice. Full definitions 
 
 ## Build from source
 
-The web editor needs Node 22; the Python package needs Python 3.9 or later, and the
-desktop build Python 3.11 or later (releases are built with 3.14).
+The web editor needs Node 22.12 or later on the 22 line; the Python package needs
+Python 3.9 or later, and the desktop build Python 3.11 or later (releases are built
+with 3.14).
 
 ```bash
-cd web && npm install
+cd web && npm ci
 npm run dev                 # open the local URL Vite prints
 npm run build               # -> dist/index.html, one self-contained file
 ```
@@ -381,12 +413,12 @@ The desktop app carries `web/dist/index.html` as bundled data, so rebuilding the
 means rebuilding the web bundle first; packaging around a stale bundle looks exactly
 like a code change simply not working. On Windows, `build.bat` does the whole chain:
 
-```bat
-build.bat                   :: web bundle -> exe -> selftest
-build.bat clean test        :: both suites first, then a clean package
-build.bat console           :: console variant, so --selftest prints to a terminal
-build.bat noverify          :: skip the post-build selftest
-```
+| Command | What it does |
+|---|---|
+| `build.bat` | Web bundle, then the exe, then its self-test |
+| `build.bat clean test` | Both test suites first, then a clean package |
+| `build.bat console` | Console variant, so `--selftest` prints to a terminal |
+| `build.bat noverify` | Skips the post-build self-test |
 
 It creates `python/shell/.venv` and runs `npm install` on first use, stops on the first
 failure rather than shipping a broken build, and finishes by running the packaged exe's
@@ -394,16 +426,7 @@ own `--selftest`. The venv is made from `FIREPLAN_PYTHON` (the path of a `python
 when that is set, else from `py -3.14`, else from `python` on PATH, and must be Python
 3.11 or later. Output lands in `python/shell/dist/FireTestPlanner.exe` (about 13 MB),
 and the build fails if a DLL that the exe's own binaries load is missing from it.
-The steps by hand:
-
-```bash
-cd web && npm run build                         # the bundle the exe will carry
-cd ../python/shell
-py -3.14 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe app.py                 # run from source
-.venv\Scripts\python.exe build_exe.py           # -> dist/FireTestPlanner.exe
-```
+[`python/shell/README.md`](python/shell/README.md) gives the same steps by hand.
 
 The desktop app is the same bundle in a native window (pywebview on WebView2), with
 native file dialogs, a **Recent…** list and a prompt before closing over unsaved
@@ -412,14 +435,18 @@ works and why it is HTTP rather than pywebview's `js_api`.
 
 ## Example data
 
-Everything under `fixtures/` is synthetic or was written for this repository, and can
-be regenerated:
+Everything under `fixtures/` is synthetic or written for this repository. Some inputs
+are authored, the linked-files test-pattern video is preserved, and the FDS results
+extracts depend on a saved FDS 6.9.1 run. See [`fixtures/README.md`](fixtures/README.md)
+for the full inventory, provenance and generator commands:
 
 | Data | Source |
 |---|---|
 | `pool-fire-camera-row.ftp.json` | The reference layout, built by `tools/build_fixtures.py` from a hand sketch of a test setup. |
 | `flame/` | A synthetic 80 kW design fire (80 visual-hull frames and their `volumes.csv`), generated by `tools/build_synthetic_flame.py`. |
-| `linked-files/` | A synthetic CSV from the same generator and a 6 s test-pattern video. |
+| `flame-analysis/` | Synthetic two-event flame analysis folder (`E1` at event 1.4.0 with IR, heat flux gauges and reference HRR; `E2` at 1.0.0), generated by `tools/build_synthetic_flame_event.py`. |
+| `linked-files/` | A synthetic CSV from `tools/build_synthetic_flame.py` and a preserved 6 s test-pattern video. |
+| `test-data/` | Synthetic logger workbook, CSV and FDS device output for mapped instrument plots, generated by `tools/build_test_data_fixture.py`, then `tools/build_test_data_model_fixture.py`. |
 | `fds/room_corner.fds` | An ISO 9705 style room corner case written for this repository (geometry after NISTIR 5904), and its conversion. |
 | `fds-results/` | Frames 0, 30 and 60 of that case's FDS 6.9.1 run, extracted byte for byte by `tools/build_fds_results_fixture.py`. |
 
@@ -428,16 +455,25 @@ by fire safety engineers; that data is not distributed.
 
 ## Documentation
 
-- [CONVENTIONS.md](CONVENTIONS.md): the normative rules of the plan format: frames,
-  units, correlations, versioning, FDS mapping, linked files and flame sequences.
-- [schema/](schema/): one JSON Schema per plan format version, 1.0.0 to 1.7.0, and
-  those of the flame analysis folders (analysis and outlines 1.0.0, events 1.0.0,
-  1.1.0 and 1.2.0).
-- [docs/visual-language.md](docs/visual-language.md): colours, labels, transport
-  controls and print palette, and the checklist for any new UI.
-- [docs/fds-results.md](docs/fds-results.md), [docs/linked-files.md](docs/linked-files.md),
-  [docs/flame-playback.md](docs/flame-playback.md): feature guides.
-- [PLAN.md](PLAN.md): milestones, decisions and known limitations.
+- [PLAN.md](PLAN.md): current status, binding decisions, open questions and known
+  limitations.
+- [CONVENTIONS.md](CONVENTIONS.md): normative format rules for plans and flame analysis
+  folders, starting with a "Where to read" map.
+- [schema/](schema/): JSON Schemas for plan formats 1.0.0 to 1.7.0, flame analysis
+  1.0.0, flame events 1.0.0 to 1.4.0 and flame outlines 1.0.0.
+- [docs/visual-language.md](docs/visual-language.md): shared colours, labels,
+  transport controls, print palette and the checklist for new or changed UI.
+- Feature guides: [docs/fds-results.md](docs/fds-results.md),
+  [docs/linked-files.md](docs/linked-files.md),
+  [docs/flame-playback.md](docs/flame-playback.md),
+  [docs/test-data-design.md](docs/test-data-design.md) with
+  [docs/test-data-readers.md](docs/test-data-readers.md), and
+  [docs/flame-analysis-board-design.md](docs/flame-analysis-board-design.md).
+- [python/README.md](python/README.md): the `fireplan` Python reader API and examples.
+- [fixtures/README.md](fixtures/README.md): inventory of example and regression data,
+  provenance and builders.
+- [docs/history/](docs/history/README.md): archived plans, early designs and build
+  records (background only).
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release.
 
 ## Development
@@ -463,11 +499,16 @@ separate from interaction and native file-dialog checks.
 ### Tests
 
 ```bash
-python -m pytest python/tests -q     # Python suite, no GUI needed
-cd web && npm test                   # web unit suite
-npm run build                        # TypeScript + single-file bundle
-npm run test:browser                 # build + DOM/WebGL and real input checks
+python -m pip install -e "./python[dev]"   # once, for the test interpreter
+python -m pytest python/tests -q           # Python suite, no GUI needed
+cd web && npm ci && npm test               # web unit suite
+npm run build                              # TypeScript + single-file bundle
+npm run test:browser                       # build + headless Chromium DOM/WebGL checks
 ```
+
+Browser checks (`npm run test:browser`) verify the web editor and board in headless
+Chromium; the packaged executable's `--selftest` (`build.bat`) verifies PyInstaller
+packaging and WebView2 startup separately, and neither covers native OS file dialogs.
 
 The web suite asserts that the TypeScript writer reproduces the Python-written fixture
 byte for byte, that the TypeScript flame reader produces the manifest, the packed

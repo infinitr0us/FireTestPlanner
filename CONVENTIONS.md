@@ -1,40 +1,122 @@
 # Conventions
 
-Normative reference for `fire-test-plan` formats 1.0.0 through 1.7.0, and (section 13)
-for the separate flame analysis folder format 1.0.0. If code and
-this document disagree, this document is wrong and should be fixed — but check the
-tests first, because they encode these rules directly.
+Normative reference for `fire-test-plan` formats 1.0.0 through 1.7.0 and, in section 13, for the
+separate flame analysis folder formats (analysis 1.0.0, events 1.0.0 to 1.4.0, outlines 1.0.0). If
+code and this document disagree, this document is wrong and should be fixed; check the tests first,
+though, because they encode these rules directly.
 
-**What 1.1 added**, all of it additive: `camera.zoomFactor`, `burner.fire.
-radiativeFraction`, and the `heatFluxSensor` and `thermocouple` object types.
-Nothing 1.0 allowed became invalid, and a 1.1 plan opened in a 1.0 tool keeps its
-sensors through the unknown-object path in section 6.
+What each plan format version added, and which contents require it, is the table in section 8. The
+version a file declares is *derived* from its contents, not authored.
 
-**What 1.2 added**: one object type, `obstruction` — the box that is neither wall nor
-slab. `meta.source` is documented in the 1.2 schema but is *not* a 1.2 feature and
-does not bump anything: `meta` is open in every 1.x schema, so a plan imported from
-FDS that holds nothing past 1.0 still declares 1.0.0. Section 9 covers the import.
+This file is about the *file*. How the editor looks (its colours, labels, transport bar and print
+palette, and the checklist for any new scene or panel) is
+[docs/visual-language.md](docs/visual-language.md), the same kind of reference for the screen as this
+one is for the format.
 
-**What 1.3 added**: `linkedFiles` on burners, cameras, heat flux sensors and
-thermocouples. These are external file references and optional burner reconstruction
-snapshots; they do not populate the reserved `camera.recording` block or alter any
-planned-fire correlation. See section 10 and [the usage guide](docs/linked-files.md).
+## Where to read
 
-**What 1.4 added**: the `reconstructedFlame` object type — a measured flame, the
-visual hull the pipeline reconstructs from the test's cameras, played back in the
-layout — and the `voxelSequence` link kind that carries its manifest. `display`
-gains the advisory `opacity` and `colorMode`; `timeOffset_s` is reserved on links.
-Section 11.
+Read the sections for the change you are making; the section numbers are stable and cited from code
+and tests.
 
-**What 1.5 added**: the `ft-in` display length preference, feet and fractional
-inches. Stored quantities and geometry remain SI. Section 2.
+| Change | Sections |
+|---|---|
+| Any change to plan data (always) | 1 World frame, 2 Units, 6 Forward compatibility, 7 Writing files, 8 Declaring a version |
+| Cameras, lenses, zoom, roll, projection | 3, 4 |
+| Burners, fire correlations, heat release rate curves | 5 |
+| Object transforms, as-built poses, obstructions | 5a |
+| Instruments and their predictions | 5b |
+| FDS import and device export | 9, with 3 and 5a for frames |
+| Linked files and paths | 10 |
+| Reconstructed flame playback | 10, 11 |
+| Measured test data | 10, 12, and [docs/test-data-readers.md](docs/test-data-readers.md) for the table readers |
+| Flame analysis folders and the board | 13, following its references to 3 and 11 |
 
-Which version a file declares is *derived*, not authored — see section 8.
+## A minimal plan
 
-This file is about the *file*. How the editor looks — its colours, labels, transport
-bar and print palette, and the checklist for any new scene or panel — is
-[docs/visual-language.md](docs/visual-language.md), the same kind of reference for
-the screen as this one is for the format.
+A complete, valid 1.0.0 plan, comments aside; `python/tests/test_docs.py` keeps it that way. Later
+versions add to this shape (section 8).
+
+```jsonc
+{
+  "format": "fire-test-plan",
+  "version": "1.0.0",
+  "meta": {
+    "title": "Pool fire test #3",
+    "author": null, "siteName": null,
+    "created": "2026-08-15T00:00:00Z",
+    "modified": "2026-08-15T00:00:00Z",
+    "notes": null
+  },
+  "units": {
+    "length": "m", "angle": "rad", "power": "kW", "temperature": "C",
+    "display": { "length": "ft", "angle": "deg" }
+  },
+  "coordinateSystem": {
+    "convention": "Z-up-right-handed",           // CONVENTIONS §1
+    "origin": "burner-center-floor",
+    "northAzimuth_rad": null                     // compass bearing of +Y, when it matters
+  },
+  "objects": [
+    {
+      "id": "cam-t650",
+      "type": "camera",
+      "name": "FLIR T650sc LWIR",
+      "transform": {
+        "position_m": [-2.74, 0.0, 1.5],
+        "rotation_quat": [0.386921, -0.386921, -0.591855, 0.591855], // xyzw, camera-to-world
+        "aimTarget_m": [0.0, 0.0, 0.3]           // authoring intent; quat is authoritative
+      },
+      "camera": {
+        "modality": "LWIR",
+        "presetId": "flir-t650sc-25deg",
+        "resolution_px": [640, 480],
+        "sensor_mm": [10.88, 8.16],              // 640 x 17 um pitch
+        "focalLength_mm": 24.6,                  // field of view is derived, never stored
+        "principalPoint_px": null,
+        "distortion": null,
+        "intrinsicsSource": "datasheet",
+        "spectralBand_um": [7.5, 14.0],
+        "framerate_hz": 30
+      },
+      "mount": { "type": "tripod", "height_m": 1.5 },
+      "recording": null                          // reserved: always null in 1.x
+    },
+    {
+      "id": "burner-1",
+      "type": "burner",
+      "transform": { "position_m": [0.0, 0.0, 0.0] },
+      "footprint": { "shape": "circle", "diameter_m": 0.3 },
+      "rimHeight_m": 0.05,
+      "fire": { "fuel": "n-heptane", "hrr_kw": 120, "hrrCurve": null }
+    },
+    {
+      "id": "hood-1",
+      "type": "hood",
+      "transform": { "position_m": [0.0, 0.0, 0.0] },
+      "opening_m": [2.4, 2.4], "height_m": 2.6, "skirtDepth_m": 0.3,
+      "duct": { "diameter_m": 0.4, "length_m": 2.0 }
+    },
+    {
+      "id": "wall-n",
+      "type": "wall",
+      "polyline_m": [[-3.0, 2.5], [3.0, 2.5]], "height_m": 3.0, "thickness_m": 0.2,
+      "openings": [{ "offset_m": 2.5, "width_m": 0.9, "sillHeight_m": 0.0, "height_m": 2.1 }]
+    }
+  ]
+}
+```
+
+- **Rotation is a quaternion** (`xyzw`, camera-to-world), unambiguous in the world frame of section 1.
+  `aimTarget_m` records the authoring intent and stays consistent with it, but the quaternion is what a
+  consumer reads (section 3).
+- **`presetId` is a hint, not a dependency.** Every intrinsic is stored inline, so a file opened
+  without the preset library still describes the rig fully (section 4). The field of view is derived,
+  never stored.
+- **Unknown object types and keys survive** a round trip through an older tool (section 6).
+- **`camera.recording` is reserved** and must be `null` in every 1.x schema. Recorded data are
+  referenced with `linkedFiles` (section 10).
+- Because the origin is the burner centre at floor level, a camera's standoff is the length of its
+  position vector.
 
 ---
 
@@ -57,7 +139,7 @@ drawings read it: the plan view carries a north arrow and the elevation headings
 name the compass direction they look in; without it they say `+Y` / `+X` rather than
 assume north.
 
-The equipment table — the report's and `Plan.equipment_table()` alike — gives each
+Both the report's equipment table and `Plan.equipment_table()` give each
 object's **standoff** as its plan distance from this origin (a reconstructed flame's,
 from its burner) and its **height** as its own extent above the floor: an
 instrument's lens or sensing face, a rake's top bead, a burner's fuel surface, a
@@ -66,9 +148,8 @@ hood's intake, a ceiling's soffit, the top of a wall, box or flame envelope.
 ## 2. Units
 
 Stored values are **always** SI: metres, radians, kilowatts, degrees Celsius.
-The `units` block is fixed for format 1.x — it exists so a reader can *assert*
-rather than assume, and so the file is self-describing to someone who has never
-read this document.
+The `units` block is fixed for format 1.x. It lets a reader *assert* the units
+and makes the file self-describing to someone who has never read this document.
 
 `units.display` is a UI preference. It never affects a stored number. A user working
 in feet sees feet and types feet; the file stays metric.
@@ -89,9 +170,10 @@ to its displayed length. Inspector fields may trim decimal zeros. Dimensions
 3 for `m` and `ft`, 1 for `cm`, 0 for `mm`, 2 for `in`; `ft-in` always uses the
 fractional form above.
 
-## 3. Camera frames — the part that bites
+## 3. Camera frames
 
-Three frames are in play. They are all right-handed; they differ in where the axes point.
+The world frame and both local camera frames are right-handed. The two camera
+frames differ in where their axes point.
 
 | Frame | +X | +Y | +Z | Used by |
 |---|---|---|---|---|
@@ -104,10 +186,9 @@ Three frames are in play. They are all right-handed; they differ in where the ax
 **object-to-world** (for a camera, **camera-to-world**) rotation, in the
 **OpenGL-style local frame**: the camera looks down its local `−Z`, with local `+Y` up.
 
-This is stored rather than the OpenCV frame for one reason: the editor is Three.js, so
-`camera.quaternion` round-trips with zero conversion at authoring time — which is where
-almost every object gets created, and therefore where a conversion bug would do the most
-damage. Consumers convert once, deliberately, at the boundary.
+The editor uses Three.js, so `camera.quaternion` round-trips without conversion
+at authoring time. That is where almost every object gets created and where a
+conversion bug would do the most damage. Consumers convert once at the boundary.
 
 ### Converting
 
@@ -184,7 +265,7 @@ target in the editor. An object with no quaternion starts with roll zero.
 
 ### `aimTarget_m`
 
-Advisory. It records authoring intent — *"point this at the flame base"* — so that
+Advisory. It records authoring intent (*"point this at the flame base"*) so that
 moving the burner can re-aim the camera, and so a human reading the JSON can see why
 a camera is oriented as it is.
 
@@ -223,15 +304,15 @@ length:
 f_eff = focalLength_mm × zoomFactor
 ```
 
-`focalLength_mm` therefore always means the lens — the number on the barrel and in
-the datasheet — and `zoomFactor` means the setting the operator dialled in. Folding
-them together would lose which 50 mm a file meant. Absent or null is 1×, and a writer
+`focalLength_mm` therefore always means the number on the lens barrel and in the
+datasheet. `zoomFactor` means the setting the operator dialled in. Folding them
+together would lose which 50 mm a file meant. Absent or null is 1×, and a writer
 **must omit it rather than write 1**: 1× is the absence of a zoom, and omitting it is
 what keeps a plan that does not use the feature declaring format 1.0.
 
-Everything derived goes through `f_eff`, so a zoomed camera is zoomed everywhere or
-nowhere — fields of view, `fx`/`fy`, the drawn frustum, the picture-in-picture
-preview, the coverage verdict and the printed drawing:
+Everything derived uses `f_eff`, including fields of view, `fx`/`fy`, the drawn
+frustum, the picture-in-picture preview, the coverage verdict and the printed
+drawing.
 
 ```
 fx = f_eff × res_x / sensor_w_mm                [pixels]
@@ -272,12 +353,12 @@ nothing else should.
 
 Seeded presets are `datasheet` where a real spec was used and `nominal` otherwise. A
 data scientist should treat `nominal` as a red flag before using a plan as a
-reconstruction prior — which is exactly why the field exists.
+reconstruction prior.
 
-**A preset is never `calibrated`.** A calibration belongs to one physical unit — its
-principal point and distortion — and a preset carries neither: it is a reusable
-specification applied to whatever body turns up. Lifting a preset out of a calibrated
-camera (**Save as preset**) steps the label down to `datasheet`, and so does reading
+**A preset is never `calibrated`.** A calibration belongs to one physical unit.
+A reusable preset carries neither that unit's principal point nor its distortion.
+Lifting a preset out of a calibrated camera (**Save as preset**) steps the
+label down to `datasheet`, and so does reading
 a stored library entry that claims otherwise. The camera it was lifted from keeps its
 own calibration and its own label.
 
@@ -308,8 +389,8 @@ reported as not a listed lens rather than rounded to one.
 
 Heskestad, as given in the SFPE Handbook. `Q̇` in kW, lengths in m.
 
-**Effective diameter** — non-circular pans are converted by equal area, so a square and
-a circle of the same burning area give the same flame height:
+**Effective diameter** is the diameter of a circle of equal area. A square and
+a circle of the same burning area therefore give the same flame height.
 
 ```
 D = sqrt(4A / π)
@@ -340,20 +421,19 @@ Gaussian plume half-width. It is a parameter so it can be changed.
 These drive three checks against the hood, which is why the hood needs a height, an
 opening size and a **position**, but not an accurate shape:
 
-- **Placement** — the plume rises from the burner, so capture is judged against a disk
-  centred on the *burner*, evaluated in the hood's own opening axes (position and yaw
-  both count). A fire that no hood's opening covers is `hood-offset`, filed once,
-  against the hood nearest to covering it; the two checks below are not meaningful for
-  a hood that is not over the fire, nor for one whose intake is below the fuel surface.
-- **Flame impingement** — the mean tip reaching the hood intake means flame in the
-  canopy, not a free plume; a flame filling more than 80 % of the gap between the fuel
-  surface and the intake is `flame-clearance`. (The ceiling checks use the same rule,
-  measured from the fuel surface, not the floor.) Only for a hood that is actually over
-  the burner.
-- **Plume capture** — the span the plume demands along an opening axis is
-  `2·(offset + r(hood.height_m))`; exceeding that axis's opening dimension means the
-  hood spills plume, and oxygen-consumption HRR will read low. A large hood parked to
-  one side spills exactly as badly as a small one centred. This is a
+- **Placement** checks whether the hood opening covers the burner centre in the
+  hood's own axes (position and yaw both count). If no opening covers a fire,
+  `hood-offset` is filed once against the hood nearest to covering it. The next
+  two checks apply only to a hood over the burner with its intake above the fuel.
+- **Flame impingement** occurs when the mean tip reaches the hood intake. Below
+  that, a flame filling more than 80 % of the gap from fuel surface to intake
+  gives `flame-clearance`. Ceiling checks also measure from the fuel surface.
+- **Plume capture** requires a span of `2·(|offset| + r(z))` along each opening
+  axis, where `offset` is the burner centre's displacement along that axis and
+  `z` is the intake height above the fuel surface. If the required span exceeds
+  the opening along either axis, the hood spills plume and oxygen-consumption
+  HRR will read low. A large hood parked to one side spills exactly as badly
+  as a small one centred. This is a
   measurement-validity problem, not a cosmetic one.
 
 ### A heat release rate that changes
@@ -464,9 +544,9 @@ canonicalized, while unrelated keys retain their order and full precision.
 
 `transform.rotation_quat` applies to every object, not just cameras. Vertex lists
 (`polyline_m`, `polygon_m`, hood openings, rectangular burner footprints, and a
-thermocouple's `beadOffsets_m` along local `+Z`) are in the object's **local** frame, so anything that consumes them — the 3D scene, the semantic
-checks, the SVG drawings, the equipment table — must put them through the object's
-full transform. One helper does it everywhere: `toWorld`/`footprintXY` in
+thermocouple's `beadOffsets_m` along local `+Z`) are in the object's **local** frame.
+The 3D scene, semantic checks, SVG drawings and equipment table must all put them
+through the object's full transform. They use `toWorld`/`footprintXY` in
 `web/src/core/plan.ts`, mirrored by `PlanObject.to_world`/`footprint_xy` in
 `python/fireplan/objects.py`.
 
@@ -487,18 +567,18 @@ the air.
 
 **A hood's and a ceiling's heights are local to the object.** `hood.height_m` and
 `ceiling.height_m` are measured from the object's own origin, and the origin is
-wherever `transform.position_m` puts it — normally on the floor, but the gizmo moves
-it in Z like anything else and the 3D view draws the canopy or the slab where the
-transform says. Everything that judges or prints those planes therefore goes through
-the world-space helpers — `hoodOpeningZM`, `hoodIntakeHeightM`, `ceilingSoffitZM` in
-`web/src/core/plan.ts`, mirrored by `Hood.opening_z_m`, `Hood.intake_height_m`,
-`Ceiling.soffit_z_m` in `python/fireplan/objects.py` — never `height_m` on its own. A
-hood with `height_m: 4` at `z = −3` has its intake at 1 m, and a check that read the
-4 cleared a flame that was visibly inside the canopy.
+wherever `transform.position_m` puts it. It normally sits on the floor, but the
+gizmo moves it in Z like anything else and the 3D view draws the canopy or slab
+where the transform says. Checks and drawings therefore use the world-space
+helpers `hoodOpeningZM`, `hoodIntakeHeightM` and `ceilingSoffitZM` in
+`web/src/core/plan.ts`, mirrored by `Hood.opening_z_m`, `Hood.intake_height_m` and
+`Ceiling.soffit_z_m` in `python/fireplan/objects.py`. A hood at `z = −3` with
+`height_m: 4` and no skirt has its intake at 1 m. A check that read the 4
+cleared a flame that was visibly inside the canopy.
 
 **Yaw is the case that is honoured everywhere. Pitch and roll are 3D-only.** Nothing
 stops the rotate gizmo tilting a wall, hood or ceiling, and the 3D view renders the
-tilt faithfully — but `footprintXY` drops z, so the checks and the plan view see the
+tilt faithfully. But `footprintXY` drops z, so the checks and the plan view see the
 projected footprint, and the elevations still draw an upright extrusion. A hood's
 `opening_offset` is likewise evaluated at `z = 0` in the hood's own axes, which skews
 for a pitched hood. Cameras are exempt: a camera's full orientation is authoritative
@@ -544,8 +624,9 @@ fuel surface at or above the overlapping part of the platform. Circular and rota
 rectangular burners count, including unlit fuel. Hidden geometry still counts. There are no range,
 flow, gas-composition or mass predictions.
 
-Writer key order after `transform`: probe `range_m_s`; gas `species, inDuct`;
-load cell `capacity_kg, platform_m`; then `linkedFiles, display, notes` for each.
+After `transform` and optional `asBuilt` (section 5a), writers emit `range_m_s`
+for a probe, `species, inDuct` for a gas sampling point or `capacity_kg, platform_m`
+for a load cell. Each finishes with `linkedFiles, display, notes`.
 The ordinary six-place writer rounding applies.
 
 ### More than one burner
@@ -559,7 +640,7 @@ flame on each. What is judged against which fire:
 | Hood placement, impingement, capture | **every** burner with an HRR, one verdict per burner, named when there is more than one |
 | Ceiling impingement and clearance | every burner, likewise |
 | Thermocouple bead region | every burner: inside any flame cone is `flame`; else inside any plume envelope is `plume`, reading the **hotter** centreline; else `outside`. A `plume` bead at or below that burner's mean flame tip is in the flame's height band and is judged against flame temperature for survival (`flameZone`), as a bead in the cone is |
-| Incident heat flux | the **sum** over every burner inside the gauge's acceptance cone — radiation from independent sources adds, and a view-limiting tube admits only what it can see. The distance, angle, view-cone and near-field figures refer to the admitted source contributing most of the flux (the primary on a tie; the strongest outside the cone when none is admitted) |
+| Incident heat flux | the **sum** over every burner inside the gauge's acceptance cone. Radiation from independent sources adds, and a view-limiting tube admits only what it can see. The distance, angle, view-cone and near-field figures refer to the admitted source contributing most of the flux (the primary on a tie; the strongest outside the cone when none is admitted) |
 | Camera framing, "aim at fire", the point-source position | the **primary only** |
 
 The last row is the asymmetry, and `checkPlan` / `Plan.check()` file
@@ -567,19 +648,19 @@ The last row is the asymmetry, and `checkPlan` / `Plan.check()` file
 taken to cover a fire the camera never looked at. `fireBurners` /
 `Plan.fire_burners` is the single list, primary first.
 
-### Incident heat flux — point source
+### Incident heat flux from a point source
 
 The fire collapses to one isotropic emitter at **mid-flame height** on the burner
-axis, `(fuel surface + L_f) / 2`. That is the same point `defaultAimTarget` uses, so
+axis, `fuel surface height + L_f / 2`. That is the same point `defaultAimTarget` uses, so
 "aim at the fire" and "where the radiation comes from" cannot drift apart.
 
 ```
 q″ = χ_r · Q̇ · cos θ / (4π r²)          [kW/m²]
 ```
 
-- `χ_r` is `burner.fire.radiativeFraction`, **0.3 when unstated**. Strongly fuel
-  dependent — roughly 0.35 for heptane, 0.2 for methanol — which is why it is a
-  stored field rather than a constant.
+- `χ_r` is `burner.fire.radiativeFraction`, **0.3 when unstated**. It depends
+  strongly on the fuel (roughly 0.35 for heptane, 0.2 for methanol), so the
+  plan stores it as a field.
 - `r` is from the **sensing surface** (the gauge's object origin) to the point source.
 - `θ` is between the gauge's outward normal and the line to the source. A gauge
   facing away receives **zero**, reported as zero rather than as a negative flux.
@@ -663,7 +744,7 @@ times the mean mm/px of the seen beads, converted to the display length unit.
 These are geometry checks only: they do not judge emissivity, target uniformity,
 or flame or smoke in the line of sight, and they do not model bead diameter.
 
-### Gas temperature — Heskestad plume centreline
+### Gas temperature on the Heskestad plume centreline
 
 ```
 ΔT₀ = 25.0 · Q̇_c^(2/3) · (z − z₀)^(−5/3)        [K above ambient]
@@ -675,8 +756,8 @@ or flame or smoke in the line of sight, and they do not model bead diameter.
 Quoted **only** for a bead that is above the mean flame tip *and* inside the plume
 envelope. Inside the flame the plume correlation is not merely imprecise, it is the
 wrong correlation, so the honest output is none. It is a **centreline** value, so a
-bead inside the envelope but off the axis reads lower — an upper bound, labelled as
-one.
+bead inside the envelope but off the axis reads lower. The tool labels the
+prediction as an upper bound.
 
 ### What the checks catch
 
@@ -686,7 +767,7 @@ one.
 | `gauge-facing-away` | error | The normal is more than 90° off the fire; the gauge sees background |
 | `gauge-view-restricted` | warning | A view-limiting tube's acceptance cone misses the flame |
 | `gauge-over-range` | error | Predicted flux exceeds full scale; the gauge pins |
-| `gauge-low-signal` | warning | Under 5% of full scale — the reading is in the gauge's own noise |
+| `gauge-low-signal` | warning | Under 5% of full scale, where the reading is in the gauge's own noise |
 | `gauge-near-field` | warning | Inside 2 effective diameters, where the model stops holding |
 | `tc-over-temperature` | error | A bead is past its letter type's limit, in flame (or below the mean tip inside the plume) or in plume |
 | `tc-in-flame` | warning | A bead the type survives, but reading flame rather than plume: in the cone, or below the mean tip inside the plume |
@@ -696,10 +777,9 @@ one.
 
 ## 6. Forward compatibility
 
-- **Unknown object types round-trip verbatim.** An object whose `type` this version does
-  not recognise is preserved on load and re-emitted byte-identical on save — including
-  its key order and the full precision of its numbers. The canonical rounding and
-  reordering in section 7 apply only to types this version defines. A newer plan opened
+- **Unknown object types keep their data.** Outside the editor-owned blocks below,
+  an object whose `type` this version does not recognise keeps its key order and
+  the full precision of its numbers on save. A newer plan opened
   in an older tool does not silently lose objects, and does not silently lose digits off
   a calibration coefficient either.
 
@@ -710,7 +790,7 @@ one.
 
   **Unknown keys on a *known* object type are not covered by this.** A `calibration`
   block added to a v1.2 *camera* is preserved and kept in order, but its numbers go
-  through the 1 µm rounding that applies to the rest of that object — this version has
+  through the 1 µm rounding that applies to the rest of that object. This version has
   no way to tell a new coefficient from a new length. Anything whose precision matters
   should arrive as its own object type until a later format version teaches the writer
   about it.
@@ -718,20 +798,19 @@ one.
   **This is the path 1.1 took, and it worked.** `heatFluxSensor` and `thermocouple`
   are new object *types*, so a 1.0 build round-trips them verbatim rather than
   dropping them. `zoomFactor` and `radiativeFraction` are new keys on known types, so
-  a 1.0 build would round them — harmless at 1 µm for a multiplier and a fraction, and
-  the reason neither is a coefficient.
+  a 1.0 build would round them. Six decimal places suffice for this multiplier
+  and fraction.
 
   `fixtures/forward-compat.ftp.json` is the regression fixture for all of this, checked
   from both languages.
 - **Both writers spell numbers the same way**, which is JavaScript's way:
   `JSON.stringify` is the reference and `python/fireplan/serialize.py` reproduces it
-  (`_js_number`). This matters because `repr` does not agree with it — Python writes
+  (`_js_number`). Python's `repr` differs. It writes
   `1.23e-08`, `1e-06`, `1e+16` and `12.0` where JavaScript writes `1.23e-8`,
-  `0.000001`, `10000000000000000` and `12` — and a plan that changes bytes depending on
-  which tool last saved it is not byte-identical in any useful sense. The digits are
-  never touched: both languages already emit the shortest decimal that round-trips, so
-  only the layout needed reconciling. `NaN` and `Infinity` are not JSON and are refused
-  rather than written -- by both writers, and by `Plan.loads` on the way in.
+  `0.000001`, `10000000000000000` and `12`. A plan must have the same bytes
+  whichever tool last saved it. Both languages already emit the shortest decimal
+  that round-trips, so only the layout needed reconciling. Both writers and
+  `Plan.loads` reject `NaN` and `Infinity` because JSON does not allow them.
 
   The precision promise is about doubles. JavaScript reads every number as one, so an
   integer beyond 2^53 in an unknown object reaches the web writer already rounded to
@@ -791,9 +870,9 @@ lower than the file already said:
 version = max(declared, required(contents))
 ```
 
-Format 1.7 is the explicit exception: it is declared only while a 1.7 feature is
-present. Removing the last such feature writes the version required by the
-remaining contents. Unknown higher declarations remain untouched.
+A declaration of exactly `1.7.0` is the exception. Removing the last 1.7 feature
+writes the version required by the remaining contents. Unknown higher declarations
+remain untouched.
 
 `required` is the highest applicable row:
 
@@ -818,26 +897,26 @@ rounding) is the absence of a zoom: writers omit it, and it raises nothing. It i
 
 `meta.source` is in none of those tiers, and that is not an oversight. `meta` is open
 (`additionalProperties: true`) in every 1.x schema, so provenance costs no version
-bump — an imported plan that uses nothing past 1.0 still declares 1.0.0 and still
+bump. An imported plan that uses nothing past 1.0 still declares 1.0.0 and still
 opens in a 1.0 tool, carrying its origin offset along untouched.
 
 Three consequences, and all three are the point:
 
-- A plan that uses nothing past 1.0 keeps saying `"1.0.0"` however new the tool that
-  saved it, so it still opens — and still *validates* — in a 1.0 build.
+- A 1.0.0 plan that uses nothing past 1.0 keeps saying `"1.0.0"` however new the
+  tool that saved it, so it still opens and *validates* in a 1.0 build.
 - The claim is checkable. There is one schema per version, and
   `Plan.validate_schema("1.0.0")` is how you ask "would this still open in a 1.0
   tool?" and get a reason when the answer is no.
-- Apart from removing 1.7 with the last 1.7 feature, the version never goes down. A
-  version this build does not recognise is left alone. A 2.0 file still says 2.0.
+- A file declaring a higher version than this build knows keeps it. A 2.0 file
+  still says 2.0.
 
 A file whose label understates its contents is a hand edit or a broken writer.
 `check()` reports it as `version-understated` rather than refusing the file, and
 saving corrects it.
 
 **A 1.1-only key that is present but `null` is dropped on write.** `required` reads
-null as absent, which is right — null and absent mean the same thing to every reader
-of this format — but the 1.0 schema closes `camera.camera` and `burner.fire` with
+null as absent because the two mean the same thing to every reader of this format.
+But the 1.0 schema closes `camera.camera` and `burner.fire` with
 `additionalProperties: false`, so it rejects the *key*, whatever its value. Keeping
 one would have produced a file declaring `1.0.0` that fails the 1.0 schema, which is
 the version invariant defeating itself. Both writers strip `zoomFactor` and
@@ -852,7 +931,7 @@ An FDS input describes a simulation; a plan describes what will be built and whe
 the instruments go. The overlap is real but partial, and the importer is about the
 overlap only. `python/fireplan/fds.py` and `web/src/core/fds.ts` are mirrors, and
 `fixtures/fds/room_corner.ftp.json` is the golden fixture both are held to **byte for
-byte** — two importers that agree about the syntax but not about which box is a wall
+byte**. Two importers that agree about the syntax but disagree about which box is a wall
 would hand a fire safety engineer and a data scientist two different rooms from one
 file.
 
@@ -902,8 +981,8 @@ Five of them, and the sample input in `fixtures/fds/` exercises the first three:
 - **`!` starts a comment, outside a string, anywhere on a line.** That is the
   Fortran namelist rule and FDS reads these records with Fortran's own namelist
   `READ`, so it inherits it. The other way to disable a line is to put a `!` in
-  front of it, and real inputs are full of `! &OBST` and `! &MULT` lines — the
-  official `FM_Burner` validation cases among them. A reader that takes one as live
+  front of it. Real inputs, including the official `FM_Burner` validation cases, are
+  full of `! &OBST` and `! &MULT` lines. A reader that takes one as live
   input has geometry, devices or a reaction in its model that the simulation
   never had.
 - **A record opens only where a line does.** FDS finds a record by walking a line
@@ -919,15 +998,15 @@ Five of them, and the sample input in `fixtures/fds/` exercises the first three:
 |---|---|---|
 | `&OBST` thin in x or y, tall in z | | `wall` on its centreline |
 | `&OBST` thin in z, above the floor | | `ceiling`, soffit at `z1` |
-| `&OBST` thin in z, lowest | | **the floor** — the `z = 0` plane, not an object |
+| `&OBST` thin in z, lowest | | **the floor**, represented by the `z = 0` plane |
 | anything else | | `obstruction` |
-| a face whose `SURF` has `HRRPUA` or `MLRPUA` | | `burner`, `hrr_kw = rate × area × max(RAMP F)` — `MLRPUA` × `HEAT_OF_COMBUSTION` (from the `&SURF` or the `&REAC`); with none stated, the burner is imported with no HRR and `fds-hrr-unknown` says so. A burning box's side faces add to its HRR (`fds-burner-sides`). Every obstruction face counts only its exposed area: whatever another `&OBST` sits flush against or runs through is taken off, so two touching burning boxes do not burn the face they share |
+| a face whose `SURF` has `HRRPUA` or `MLRPUA` | | `burner`, `hrr_kw = rate × area × max(RAMP F)`. For a mass loss rate use `MLRPUA` × `HEAT_OF_COMBUSTION` (from the `&SURF` or the `&REAC`); with none stated, the burner is imported with no HRR and `fds-hrr-unknown` says so. A burning box's side faces add to its HRR (`fds-burner-sides`). Every obstruction face counts only its exposed area: whatever another `&OBST` sits flush against or runs through is taken off, so two touching burning boxes do not burn the face they share |
 | `&HOLE` ∩ a wall | | a wall `opening`, by arc length along the polyline |
-| `&DEVC` + a heat-flux quantity, `IOR` | | `heatFluxSensor`, `IOR` as the outward normal |
-| `&DEVC` + a temperature quantity | | `thermocouple`; a vertical run at one XY is one rake |
+| `&DEVC` + a heat-flux quantity | | `heatFluxSensor`, outward normal from `ORIENTATION` when usable, otherwise `IOR` |
+| `&DEVC` + a temperature quantity | | `thermocouple`, grouped into vertical rakes by default (see below) |
 | `&DEVC` + `U-VELOCITY`, `V-VELOCITY`, `W-VELOCITY` | | `velocityProbe` with the positive X, Y, Z axis |
 | `&DEVC` + `VELOCITY` | | `velocityProbe` with no quaternion; notes and preview identify velocity magnitude |
-| `&DEVC` + `VOLUME FRACTION` / `MASS FRACTION` and supported `SPEC_ID` | | `gasSampling`; exact coincident points merge distinct species, retaining source quantities in notes |
+| `&DEVC` + `VOLUME FRACTION` / `MASS FRACTION` and supported `SPEC_ID` | | `gasSampling`, grouped by position (see below) |
 | `&HEAD`, `&REAC`, `&TIME`, `&MISC`, `&MESH` | | title, fuel, notes, ambient, floor extent |
 
 Classification is by aspect ratio: a box is a slab when its height is at most
@@ -938,7 +1017,7 @@ A face's surface follows FDS's three spellings, each overriding the one before f
 faces it names: `SURF_ID` for every face, `SURF_IDS` for top, sides and bottom,
 `SURF_ID6` face by face.
 
-`&MULT` is expanded — for `&OBST`, `&VENT`, `&HOLE` **and `&MESH`**, including the
+`&MULT` is expanded for `&OBST`, `&VENT`, `&HOLE` **and `&MESH`**, including the
 `*_SKIP` ranges that carve a hole out of the array, because a multiplied mesh moves
 the domain and the domain is what the origin falls back to when nothing burns. The
 expansion transcribes FDS's `READ_MULT`: `DX`/`DY`/`DZ` override `DXB` pairs in both
@@ -950,8 +1029,8 @@ skips from 3 to the top of the array. `DXB` is read by position: a null repeat
 `&CATF` includes are read and spliced in **at the position of the `&CATF` record**,
 because a split input with a geometry file and a devices file is the normal shape
 for anything past a demo. The position is the point: `&CATF` belongs in the body,
-before `&TAIL`, and reading stops at `&TAIL` — so a child appended after the parent's
-last line is a child nobody reads. Each included file is copied as FDS copies it
+before `&TAIL`, and reading stops at `&TAIL`. A child appended after the parent's
+last line would go unread. Each included file is copied as FDS copies it
 (`COPY_FILE_TO_CAT`): without its `&HEAD`, and only up to its own first `&TAIL` or
 `&CATF`. A child's `&TAIL` therefore ends the child, not the model, and nested includes
 are not followed (`fds-catf-nested` says so). That needs a filesystem, so it is the
@@ -964,21 +1043,21 @@ and an include the shell cannot read is reported as missing while the rest of th
 input still imports.
 
 **A heat-release surface is not a boundary condition.** A degenerate `&VENT`
-coplanar with a mesh face is normally `OPEN`/`MIRROR`/`PERIODIC` and is dropped —
-but never one whose `SURF` states `HRRPUA` or `MLRPUA`. A floor fire in a domain
+coplanar with a mesh face is normally `OPEN`/`MIRROR`/`PERIODIC` and is dropped
+unless its `SURF` states `HRRPUA` or `MLRPUA`. A floor fire in a domain
 that starts at the floor is written exactly that way.
 
 **A `&VENT` faces the way its solid says.** FDS decides a vent's orientation from
 which side of it the solid is, or from an explicit `IOR` whose sign is the direction
-of the surface normal (±3 is Z). The import does the same by inspection: `IOR` when
-stated; otherwise the `&OBST` the vent lies within the face of — on a box's top face
-it burns upward, on its underside downward; otherwise the mesh boundary — the domain
-floor faces up, the domain ceiling faces down. Reading every horizontal vent as
+of the surface normal (±3 is Z). The importer uses `IOR` when stated. Otherwise
+it checks the `&OBST` face containing the vent. A vent on a box's top face burns
+upward, one on its underside downward. The fallback is the mesh boundary. The
+domain floor faces up and the domain ceiling faces down. Reading every horizontal vent as
 upward turned a fire on the underside of a ceiling into an upward-burning pan three
 metres high.
 
-**A zero-thickness `&OBST` is drawn 10 mm thick.** FDS allows a plate with no
-thickness — glazing, a thin partition, a shelf — and models are full of them. This
+**A zero-thickness `&OBST` is drawn 10 mm thick.** FDS allows plates with no
+thickness, common for glazing, thin partitions and shelves. This
 format has no planar object, and a box with a zero extent is one the editor refuses
 to open, so the plate is given `THIN_M` (0.01 m) in that axis and the import says so
 (`fds-thin-geometry`). It is the only dimension the conversion ever invents. A
@@ -988,50 +1067,49 @@ the `&OBST` it sits on.
 **The burner is a floor-standing source.** Only an **upward-facing** horizontal
 heat-release face with a positive plan area can be one. A wall lining burns on a
 plane with no plan footprint, and flattening one into `size_m: [w, 0]` produces a
-plan the editor refuses to reopen; a ceiling soffit lining — where a compartment
-test's lining fire usually is — has a footprint, which is worse, because taken as a
-burner its rim height becomes the height of the ceiling and the "burner" is a solid
-box the size of the room. Both are reported as burning surfaces instead. A file whose
-only fire is one of those imports with no burner and a warning that says so, and
-naming such a surface explicitly falls back to the real burner rather than obeying. Where the chosen
-surface burns on several faces — one `&SURF` over two `&VENT`s is two burners in a
-room — every face becomes a burner and the one at the origin is the primary
+plan the editor refuses to reopen. A ceiling soffit lining has a footprint, but
+treating it as a burner would create a solid box the size of the room, with the
+rim at ceiling height. The importer reports both as burning surfaces. If these
+are the only fires, it imports no burner and issues a warning. If a real burner
+exists, it takes precedence even when the user selects a lining explicitly.
+Each burning face of the chosen surface becomes a burner. For example, one
+`&SURF` over two `&VENT`s gives two burners. The one at the origin is primary
 (section 1).
 
 ### Additional FDS instrument mappings (1.7)
 
 Species IDs accept the plan symbols and FDS names: OXYGEN, CARBON MONOXIDE,
 CARBON DIOXIDE, WATER VAPOR, HYDROGEN CYANIDE, SOOT and other. An unsupported or
-missing SPEC_ID is skipped and counted in the preview. Gas merging uses exact
-XYZ, across both fraction quantities, and counts only newly created objects.
+missing `SPEC_ID` is skipped and counted in the preview. Gas devices at exactly
+the same XYZ merge across both fraction quantities. The first device processed
+supplies the name. The object lists each species once and records all source IDs,
+quantities and species in its notes. Only new objects count in the preview.
 
-| Plan | FDS device export |
-|---|---|
-| `velocityProbe` | Within 5 degrees of a world axis, inclusive: `U-VELOCITY`, `V-VELOCITY` or `W-VELOCITY`. A negative axis gets a comment; FDS reports the positive component. Otherwise `VELOCITY`, with an off-axis or unstated-axis comment. |
-| `gasSampling` | One `VOLUME FRACTION` per species, ID `<name>_<species>`, SPEC_ID using the FDS names above. A comment states that FDS needs the species defined, including the user-defined `other`. |
-| `loadCell` | Omitted with a comment; there is no FDS device equivalent. |
-
-All use the existing source-frame offset and collision-safe device naming.
+In `fixtures/fds/instruments17.fds`, the devices `Oxygen` and `Carbon dioxide`
+become one point named `Oxygen` with species `O2` and `CO2`. Export therefore
+produces `Oxygen_O2` and `Oxygen_CO2`, both volume fractions. The original
+device names and the second device's mass fraction are not restored.
 
 ### The origin moves, and the move is recorded
 
 This format's origin is the burner centre at floor level (section 1); an FDS file's
 is arbitrary. So an import always translates, and writes the shift to
-`meta.source.originOffset_m` — **the position of the plan origin in the source
-file's coordinates**, so `source_xyz = plan_xyz + originOffset_m`.
+`meta.source.originOffset_m`, **the position of the plan origin in the source
+file's coordinates**. Thus `source_xyz = plan_xyz + originOffset_m`.
 
 The floor is the **top face of the lowest horizontal slab below the burner**, not
 the bottom of the mesh. The distinction is not academic: the sample's meshes start at
 `z = 0.3` while its floor slab's top is at `z = 0.5`, so taking the mesh would put
 every height in the plan 200 mm out and leave the burner floating. A burner's own pan
 is excluded from that search, or a model with no floor slab would put the floor at
-the top of the burner — whether the pan burns itself or carries a fire `&VENT` on its
+the top of the burner, whether the pan burns itself or carries a fire `&VENT` on its
 top. A box under a fire vent is its pan when the box's footprint is at most four times
 the vent's (a room's floor slab under a small vent stays the floor); the pan is part of
-the burner, not drawn separately, and its base is where the burner stands. **Below the burner** is load-bearing too: when every slab in
-the model is above the fire — a floor-level fire under a ceiling, with no floor slab
-drawn — the floor is the burner's own base (`fds-floor-inferred` says so) and the
-slabs stay ceilings. Falling back to "any slab" took the ceiling as the floor,
+the burner, not drawn separately, and its base is where the burner stands.
+**Below the burner** matters too. If every slab is above the fire (for example,
+a floor-level fire under a ceiling with no floor slab drawn), the floor is the
+burner's own base (`fds-floor-inferred` says so) and the slabs stay ceilings.
+Falling back to "any slab" took the ceiling as the floor,
 dropped it from the plan as floor geometry, and put every device two metres below
 ground.
 
@@ -1044,17 +1122,23 @@ rather than being quietly squared off.
 
 ### Writing devices back
 
-`devicesToFds(doc)` and `Plan.to_fds_devices()` write reproducible UTF-8 text with
-LF endings: heat flux gauges and one `THERMOCOUPLE` device per bead, with shared
-`DIAMETER` properties when a diameter is recorded. Import accepts both `DIAMETER`
-and the older `BEAD_DIAMETER` spelling. Cameras, geometry and all
-other object types are omitted. This is a device fragment, not a runnable model.
-The header identifies the plan, test and coordinate frame, and says
-"Written by FireTestPlanner" without a version or timestamp.
+`devicesToFds(doc)` and `Plan.to_fds_devices()` write a reproducible UTF-8 device
+fragment with LF endings. The header identifies the plan, test and coordinate
+frame, and says "Written by FireTestPlanner" without a version or timestamp.
+The table gives the `&DEVC` quantities and comments written for each instrument.
+The fragment omits cameras, geometry, meshes, surfaces and reactions and cannot
+run on its own.
 
-Wall- or ceiling-mounted thermocouple beads instead write `WALL TEMPERATURE` with
-the nearest mounting face's `IOR` within 0.05 m and no `PROP_ID`; a bead with no
-such face writes `THERMOCOUPLE` with a comment identifying the missing surface.
+| Instrument | What is written | Condition | Export comment |
+|---|---|---|---|
+| Heat flux gauge | `GAUGE HEAT FLUX` with `IOR`, plus `ORIENTATION` if tilted | Mounting face behind the gauge within 0.05 m perpendicular to the face, facing within 45° of its outward normal | Above 5° tilt, FDS reports flux normal to the face, a factor cos(tilt) on the direct component |
+| Heat flux gauge | `RADIATIVE HEAT FLUX GAS` with `ORIENTATION` | No qualifying face | None |
+| Thermocouple bead | `WALL TEMPERATURE` with the nearest face's `IOR`, no `PROP_ID` | Wall or ceiling mount and a mounting face within 0.05 m | None |
+| Thermocouple bead | `THERMOCOUPLE`, with `PROP_ID` for a recorded diameter | All other beads | Missing surface if the mount specifies wall or ceiling |
+| Velocity probe | `U-VELOCITY`, `V-VELOCITY` or `W-VELOCITY` | Within 5° of either direction of X, Y or Z, inclusive | For a negative direction, FDS reports the positive-axis component |
+| Velocity probe | `VELOCITY` (magnitude) | More than 5° from every axis or no recorded axis | States which condition applies |
+| Gas sampling point | One `VOLUME FRACTION` per species, with the FDS name in `SPEC_ID` | Every listed species | FDS needs each species defined, including user-defined `other` |
+| Load cell | Comment only | Always | No FDS device equivalent |
 
 Coordinates are `plan_xyz + meta.source.originOffset_m`, with a zero offset when
 absent, using section 7's metre rounding. A plan imported from FDS therefore writes
@@ -1062,29 +1146,35 @@ in its source frame; other plans use the burner-centred plan frame. To import a
 fragment back into that plan frame, supply the same offset as `originM` / `origin_m`:
 a fragment has no burner or mesh from which the importer could infer it.
 
-A gauge gets `GAUGE HEAT FLUX` and the face's `IOR` when an axis-aligned wall,
-ceiling or obstruction face lies behind it within 0.05 m measured perpendicular
-to the face, and its facing is within 45 degrees of the outward face normal. The
-shared occlusion solids honour wall openings and transformed boxes; hood skirts are excluded. The plan floor at z = 0
-is also a mounting face: a gauge from 0 to 0.05 m above it facing up within
-45 degrees gets `IOR=3`. Re-origination puts it on the source floor slab's top.
-A tilted mounted gauge also carries its four-decimal `ORIENTATION`, preserving
-the recorded facing on re-import while IOR identifies the mounting face. Above
-5 degrees, a comment states that FDS reports flux normal to the face, a factor
-cos(tilt) on the direct component. This export rule does not change the occlusion
-rule or its 5 degree tolerance. All other gauges use `RADIATIVE HEAT FLUX GAS` and a four-decimal unit `ORIENTATION`.
+Mounting faces are axis-aligned wall, ceiling and obstruction faces and the
+plan floor at z = 0. The search honours wall openings and transformed boxes and
+excludes hood skirts. An upward-facing gauge on or just above the floor can
+therefore get `IOR=3`. The four-decimal unit `ORIENTATION` takes precedence on
+import, preserving the facing of a tilted gauge while `IOR` identifies its face.
+The 5° tolerance for occlusion is unchanged.
 
-Device IDs use names, falling back to object IDs. Apostrophes become underscores
-and control characters become spaces; collisions gain `_2`, `_3`, and so on.
-Multi-bead rakes use every bead's transformed world position. An imported range
-name `<p><a>-<p><b>` with the same prefix, increasing integer indices and exactly
-`b - a + 1` beads recovers the device IDs `<p><a>` through `<p><b>`. Other rakes
-append `_1`, `_2`, and so on to their unique name. Colliding recovered IDs fall
-back to a suffixed rake name. Single beads keep their object's name.
-The existing importer's vertical-run grouping still names a rake from its first
-and last device IDs, and can combine coincident runs. Disable `groupRakes` /
-`group_rakes` when inspecting individual exported names and bead properties.
-Neither export changes the stored plan or its format version.
+Each bead uses its transformed world position. Gas-temperature beads of the
+same recorded diameter share a `&PROP` with `DIAMETER` in metres. Import accepts
+both `DIAMETER` and the older `BEAD_DIAMETER` spelling. A `WALL TEMPERATURE`
+device imports with a wall mount even if the original mount was a ceiling.
+
+Device IDs start with the object name, falling back to its ID. Apostrophes
+become underscores and control characters and line separators become spaces.
+Gauges, velocity probes and single beads use this base directly. Gas devices
+append `_<species>` using the plan symbol. Rakes append `_1`, `_2` and so on in
+bead order, except that a range `<p><a>-<p><b>` with a common prefix, increasing
+integer indices and exactly `b - a + 1` beads yields `<p><a>` through `<p><b>`
+without zero padding. If a base repeats or a device ID is already taken, the
+writer adds `_2`, `_3` and so on to the base until both the base and the device
+IDs are unique. A renamed rake uses ordinary bead numbering.
+
+By default the importer groups temperature devices with the same quantity and
+`IOR` whose X and Y coordinates match to four decimal places. It sorts by height
+and names a rake from the first and last device IDs when both exist.
+Coincident runs can merge and the intermediate names are lost.
+Disable `groupRakes` / `group_rakes` to inspect the
+individual names and bead properties. Export leaves the plan and its version
+unchanged.
 
 Run `python tools/check_fds_device_export.py` for an FDS setup check outside pytest.
 It combines the room corner source geometry with the current writer's devices and
@@ -1096,18 +1186,18 @@ invalid explicit `FDS_BIN` fails. The tool leaves the source fixtures unchanged.
 
 ### Nothing is guessed that the file does not say
 
-`RADIATIVE_FRACTION` is imported only when `&REAC` states it — never defaulted to
-FDS's own default, because a wrong radiative fraction silently changes every
-predicted heat flux in the plan. A gauge's full scale is left null, because FDS
+`RADIATIVE_FRACTION` is imported only when `&REAC` states it. Substituting
+FDS's default could silently change every predicted heat flux in the plan.
+A gauge's full scale is left null, because FDS
 reports a flux at a point and has no gauge to over-range; inventing 50 kW/m² would
 make every over-range and low-signal verdict a fiction. The import says so, as a
 `fds-gauge-range` warning.
 
-Everything not imported is reported by name rather than dropped quietly: the records
-the mapping dropped, and the judgements it had to make — which surface was taken to
-be the burner, which `&HOLE` cut nothing, which `&DEVC` quantity has no counterpart,
-which surface a zero `&RAMP` switches off. Per-object classification (this box became
-a wall, that one a ceiling) is reported as counts in the preview instead, because one
+The importer reports skipped records by name. It also reports which surface
+it took to be the burner, which `&HOLE` cut nothing, which `&DEVC` quantity has
+no counterpart and which surface a zero `&RAMP` switches off.
+Per-object classification (this box became a wall, that one a ceiling) is
+reported as counts in the preview instead, because one
 issue per object would bury everything else in a model with two hundred of them.
 
 The conversion is then checked against this format before it is offered: an import
@@ -1121,18 +1211,39 @@ loses nor refuses: it converts, and then says what it did.
 
 ## 10. Linked test files (1.3)
 
-`linkedFiles` is an optional array of at most 100 entries per supported object.
-Each entry has `id` (unique within that object), `kind`, `path`, optional `label`
-and optional `plot`. Cameras accept `kind: "video"`; burners, heat flux sensors
-and thermocouples accept `kind: "spreadsheet"`, as do velocity probes, gas sampling
-points and load cells in 1.7. Other known types do not carry it.
-The IDs travel with the document; removal and relinking are undoable edits.
+`linkedFiles` is an optional array. Each supported object accepts up to 100
+entries of one kind, with a lower limit for a reconstructed flame.
 
-`path` names a local file, never a URL. On disk it is relative to the plan file
-when possible, with `/` separators; absolute paths are allowed across drives or
-shares. It is a reference, not bundled content. Consumers never launch references
-automatically. Save As must preserve each target by rebasing against the destination.
-Browser-selected files have only a basename and require reselection for access.
+- Cameras link `video` files.
+- Burners, heat flux sensors and thermocouples link `spreadsheet` files, as do
+  velocity probes, gas sampling points and load cells in 1.7.
+- A `reconstructedFlame` (1.4) links **at most one** `voxelSequence` folder
+  (section 11).
+- Other known object types do not carry `linkedFiles`.
+
+Each entry requires `id` (unique within the object), `kind` and `path`. Both writers
+use key order `id, kind, path, label, timeOffset_s, plot, sequence`. The last four
+keys are optional. Link-level `timeOffset_s` is reserved for clock synchronisation
+and omitted at null or 0. Only a flame link may carry `sequence`. The IDs travel
+with the document. Removal and relinking are undoable edits.
+
+`path` names a file or folder on the filesystem, never a URL. Store it relative
+to the plan with `/` separators when possible, absolute across drives or shares.
+The same path rules apply to `testData[].file` (section 12). Opening a file in
+an external application always requires an explicit action.
+
+| Shell and reference | Read when a plan opens | Explicit load or open | Save As |
+|---|---|---|---|
+| Desktop, video or spreadsheet on an object | No source read. A saved plot is available. | **Open** launches the default program. **Refresh plot** rereads a burner's CSV or TSV. | Rebase |
+| Desktop, flame folder | Local frames load automatically | Network folders wait for **Load frames…** | Rebase |
+| Desktop, test data source | Local sources load automatically | Network files wait for **Load data** | Rebase |
+| Browser tab, all three kinds | No external reads | Reselect the file or folder with **Relink…**, **Load frames…** or **Choose file…** as appropriate. No external launch. | Download without rebasing. New selections supply only a basename. |
+| Python, all three kinds | `Plan.load` reads the plan alone | `Plan.flame_sequence` and `Plan.series` read on request. `Plan.linked_file_path` only resolves a path. | `Plan.save` rebases |
+
+Rebasing preserves the original targets by changing paths in the destination
+copy. Both `mapLinkedPaths` and `for_destination` cover object links and test
+data sources. A shared HTML page strips directory components from both (see
+section 12 for embedded data).
 
 Only a burner spreadsheet may contain `plot`, an object with `importedAt` and
 `samples`. Each sample is `[time_s, volume_m3, surface_area_m2]`: three finite
@@ -1145,10 +1256,8 @@ remains available without it. Refresh is explicit and all-or-nothing; a failed
 refresh leaves the previous snapshot. Relinking to different source data replaces
 or removes the old snapshot, so it cannot be mislabeled as coming from the new file.
 
-The writer raises the declared format to at least 1.3.0 when `linkedFiles` is
-present (including an explicit empty array). Removing the final UI link omits the
-property. Existing declared versions never go downward. Both writers use entry
-key order `id, kind, path, label, plot` and plot key order `importedAt, samples`.
+`linkedFiles` requires at least 1.3.0 even when explicitly empty (section 8).
+Removing the final UI link omits the property. Plot keys are `importedAt` then `samples`.
 
 A link does not imply a recording timebase, a particular CSV column's bead identity,
 or correspondence between a video frame and a reconstruction sample. Those remain
@@ -1164,32 +1273,38 @@ synthetic 80 kW design fire generated by `tools/build_synthetic_flame.py`. Neith
 imported nor synthetic frames change the planned HRR, predicted flame geometry,
 hood checks or instrument verdicts.
 
-**Frame format.** One `t_<seconds>s.npz` per timestep; the timestamp exists only in
-the filename. The fixture uses `t_0000055.0s.npz` at 55 s and samples every 5 s
-from 0 to 395 s (80 frames). Each ZIP-deflated NPZ contains `voxels.npy` and
-`voxel_size.npy`: `voxels` is an M×3 float64 C-order array of occupied voxel
-centres in metres, with shape (0, 3) for an empty frame; `voxel_size` is a 0-d
-float64 scalar. Coordinates are in the right-handed, Z-up rig frame. The fixture
-rig equals the plan frame, with the burner centred at x=y=0. Its 192³ grid has
-endpoint-inclusive `linspace(-1.5, 1.5, 192)` centres in x/y and that same array
-plus 1.4 m in z: grid extents [-1.5, 1.5], [-1.5, 1.5], [-0.1, 2.9] m. Only
-positive-z centres are occupied. Array indexing is ijk, with k varying fastest.
+**Frame format.** One `t_<seconds>s.npz` per timestep. The timestamp exists only
+in the filename. `voxels` is an M×3 array of finite occupied voxel centres in
+metres in the right-handed, Z-up rig frame, with shape (0, 3) for an empty
+frame. `voxel_size` holds one finite positive number in metres.
+
+**Recommended encoding.** Follow the fixture. Use a deflated ZIP archive with
+`voxels.npy` in C order and `voxel_size.npy` as a zero-dimensional scalar,
+both float64.
+
+**Accepted encodings.** Both readers accept stored or deflated ZIP entries
+and NPY arrays with or without the `.npy` suffix on the member names. Both
+arrays may use 4- or 8-byte floats or signed integers, either byte order and
+C or Fortran order. See `fixtures/flame/format-cases.json`.
+
+The fixture uses `t_0000055.0s.npz` at 55 s and samples every 5 s from 0 to 395 s
+(80 frames). Its rig equals the plan frame, with the burner centred at x=y=0.
+Its 192³ grid has endpoint-inclusive `linspace(-1.5, 1.5, 192)` centres in x/y
+and that same array plus 1.4 m in z. The grid spans [-1.5, 1.5], [-1.5, 1.5]
+and [-0.1, 2.9] m. Only positive-z centres are occupied. Array indexing is ijk,
+with k varying fastest.
 
 **It is an object, not a burner attachment**, because the hull is world-anchored:
 the voxels are in the reconstruction rig's frame, and the object's `transform` maps
-that frame onto the plan's. It is the identity when the rig was set up from this
-plan — the cameras' `extrinsics()` fed to the pipeline — and the correction when it
-was not. The editor creates one locked, so the gizmo cannot shift measured data by
-accident. `burnerId` names the fire it belongs to; null or absent means the
-primary. `representation` is reserved and `"voxels"`.
+that frame onto the plan's. When the pipeline uses the cameras' `extrinsics()`
+from this plan, the transform is the identity. Otherwise it corrects the
+alignment. The editor creates the object locked, so the gizmo cannot shift
+measured data by accident. `burnerId` names the fire it belongs to. Null or
+absent means the primary. `representation` is reserved and `"voxels"`.
 
-**Its data is a `linkedFiles` entry of `kind: "voxelSequence"`**, at most one, whose
-`path` names the **folder** of frames and obeys every rule in section 10 —
-relative to the plan when possible, rebased on Save As, basename-only in a browser
-and in a shared page, never opened automatically. Holding it as a link rather than
-a bespoke field is what makes Save As rebase it: `mapLinkedPaths` and
-`for_destination` know only `linkedFiles`. The link carries a `sequence` manifest
-the way a burner's spreadsheet carries `plot`:
+**The `voxelSequence` link names the folder of frames.** Section 10 governs
+paths, automatic reads and Save As. When the editor links a folder, it saves a
+`sequence` manifest on the link, just as it saves `plot` on a burner spreadsheet.
 
 ```jsonc
 "sequence": {
@@ -1208,8 +1323,8 @@ frames. Recorded data keeps its supplied precision, as `plot` does.
 
 **The pitch is not `voxel_size`.** The fixture builds its grid with an
 endpoint-inclusive `linspace`, so neighbouring centres are `volume / (res − 1)`
-apart while `voxel_size` is `volume / res` — half a percent less, and enough to
-mis-index a voxel a hundred cells from the origin. Readers infer `pitch_m` from the
+apart while `voxel_size` is `volume / res`. That half-percent difference is enough
+to mis-index a voxel a hundred cells from the origin. Readers infer `pitch_m` from the
 coordinates (the smallest gap between distinct x values of the fullest frame) and
 `resolution` from the two (`pitch / (pitch − voxel_size)`, null when they are
 equal); cubes are drawn at the pitch. The fixture's pitch is 3/191 m and its
@@ -1217,19 +1332,18 @@ stored `voxelSize_m` is 3/192 m. Bounds above are abbreviated for readability;
 saved manifests preserve full precision. A frame whose centres are not on the sequence's lattice, or two frames with
 one timestamp, fail the import by name.
 
-**Packed form.** Both engines pack a sequence to identical bytes — a little-endian
-header (grid, bounds, frame count) and per frame a bounding box on the lattice with
-one bit per cell, in numpy `packbits` order — held byte for byte by
-`fixtures/flame/expected.json`. It is what a shared page embeds (gzipped, base64,
-under `linkedFiles[].embedded` in the page's plan copy only; a saved plan never holds
-that key) and what the bundled Example carries. A frame's box is `u16` per axis, so
-an axis longer than 65,535 cells cannot be packed and both writers refuse it with
-the same sentence. Both readers refuse the same streams — anything the writer could
-not have produced: a count that is not the number of set bits, bits that do not fit
-the box or are set past its last cell, a box outside the bounds, frames out of time
-order, or a grid the manifest rules reject — so a corrupt payload is a load error,
-never a frame. The per-frame refusals are worded identically in both engines, with
-the timestamp spelled as JavaScript spells a number.
+**Packed form.** Both engines pack a sequence to identical bytes, checked against
+`fixtures/flame/expected.json`. A little-endian header (grid, bounds, frame count)
+precedes one bounding box per frame on the lattice with one bit per cell in NumPy
+`packbits` order. The bundled Example carries this form. Shared pages embed it
+gzipped and base64-encoded under `linkedFiles[].embedded` in the page's plan copy
+only, subject to section 12's limits. A saved plan never holds that key.
+A frame's box is `u16` per axis, so both writers refuse an axis longer than
+65,535 cells with the same message. Both readers reject a count that differs
+from the number of set bits, bits that do not fit the box or are set past its last cell, a box
+outside the bounds, frames out of time order or a grid the manifest rules reject.
+A corrupt payload is a load error. The per-frame refusals are worded identically
+in both engines, with the timestamp spelled as JavaScript spells a number.
 
 **Display.** `display.opacity` (0–1, default 1) and `display.colorMode` (`height`,
 a blue/yellow/red ramp on a fixed scale over the sequence, or `solid`) are advisory and
@@ -1237,19 +1351,21 @@ live in `display` because that is what `display` is for. Cubes over the surface
 cells are the representation: a visual hull is a set of voxels and the blockiness is
 the resolution.
 
-**Checks**, from the manifest alone, in both engines: `flame-below-floor` (the
-transformed bounds reach more than a pitch below the burner's floor),
-`flame-off-burner` (the transformed bounds are centred further than the pan's
-effective diameter, or 0.25 m, from the burner), `flame-csv-mismatch` (a burner
-plot's timestamps or voxel counts — volume over voxel volume, to within a voxel —
-are not this sequence's), `flame-burner-unknown`.
+**Checks.** Both engines use the saved manifest without reading any frames.
 
-Writer key order: object `id, type, name, transform, burnerId, representation,
-linkedFiles, display, notes`; link `id, kind, path, label, timeOffset_s, plot,
-sequence`; sequence `importedAt, grid, bounds_m, frames`; grid `voxelSize_m,
-pitch_m, resolution`; display `color, visible, locked, opacity, colorMode`.
-`timeOffset_s` is reserved for clock synchronisation — the same question the
-reserved `camera.recording` is about — and is dropped by both writers at null or 0.
+- `flame-below-floor` when the transformed bounds reach more than one pitch
+  below the burner's floor.
+- `flame-off-burner` when the horizontal distance from the burner to the centre
+  of the transformed bounds exceeds `max(effective diameter, 0.25 m)` (section 5).
+- `flame-csv-mismatch` when a burner plot's row count, times or volumes disagree
+  with the manifest. To allow for rounding, times may differ by `0.05 + 10⁻⁹` s
+  and volumes by one voxel volume plus `0.5 × 10⁻⁶` m³.
+- `flame-burner-unknown` when `burnerId` names no burner.
+
+Writer key order for the object is `id, type, name, transform, asBuilt, burnerId,
+representation, linkedFiles, display, notes`. Links follow section 10. The
+sequence order is `importedAt, grid, bounds_m, frames`, grid order `voxelSize_m,
+pitch_m, resolution` and display order `color, visible, locked, opacity, colorMode`.
 
 
 ## 12. Test data (1.6)
@@ -1270,10 +1386,8 @@ between several gas channels for one object.
 **A source file is a linked file.** `file` uses the section 10 `linkedFile` definition,
 with `kind: "spreadsheet"`. It may carry `label` and the reserved link-level
 `timeOffset_s`, but no `plot` or `sequence`: a source stores references and a manifest,
-never samples. Source-level `timeOffset_s` alone controls its clock. Paths resolve
-relative to the plan and rebase on Save As in both engines; shared pages strip
-private directories to a basename. The desktop editor queues local reads after
-opening a plan; network paths wait for explicit Load data. A browser needs reselection.
+never samples. Source-level `timeOffset_s` alone controls its clock. See section
+10 for automatic reads, explicit loading, rebasing and shared paths.
 
 **The saved layout reproduces the read.** `table` has `sheet` (a non-empty workbook
 sheet name, or null for delimited text), `shape` (`paired-time`, `processed`, `fds`
@@ -1329,12 +1443,12 @@ itself, returning one series per matching source in source order. It reads only
 sources mapping that target and raises a missing-file error naming the path tried.
 Neither API caches samples. A rake requires an explicit bead index.
 
-**Writing.** `testData` follows `objects`. Empty arrays are omitted and do not
-require 1.6; a non-empty array requires at least 1.6.0, and a higher declared version
-never decreases. Calibration coefficients, source time offsets and manifest numbers
-retain their supplied precision, as recorded linked-file data does. Section 7's
-number spelling and layout still apply. Existing object and unknown-key behavior
-is unchanged; writers retain unknown source keys, while the 1.6 schema closes the
+**Writing.** `testData` follows `objects`. Writers omit empty arrays. A non-empty
+array requires at least 1.6.0 (section 8). Calibration coefficients, source time
+offsets and manifest numbers retain their supplied precision, as recorded
+linked-file data does. Section 7's number spelling and layout still apply.
+Existing object and unknown-key behavior is unchanged. Writers retain unknown
+source keys, while the 1.6 schema closes the
 new blocks, as it closes linked files.
 
 Writer order: source `id, name, role, file, table, timeOffset_s, channels, manifest`;
@@ -1343,9 +1457,22 @@ table `sheet, shape, headerRow, unitsRow, dataRow, timeColumn, unitsSheet`; mapp
 manifest channel `name, unit, samples, t0, t1`. Files use the existing link order.
 Explicit source defaults remain written; no default values are inserted on load.
 
-`decimateMinMax` prepares future shared-page series. It preserves first and last,
+**Shared pages.** Share includes only mapped series from loaded sources,
+including series already embedded in a viewer. Each series has at most 2,000
+points. The `embeddedTestData` block has a 5,000,000-byte budget, measured as
+UTF-8 JSON after escaping `<` as `\u003c`. Share considers whole sources in plan
+order, reserving space for the omission count. It skips a source that would
+exceed the budget and tries the next one. The viewer logs a console warning
+about sources skipped for size.
+
+Reconstructed flames have a separate **25 MiB** budget for all loaded sequences
+combined, measured as three quarters of the base64 length of the gzipped packed
+data. Over budget, Share offers to export without any frames or cancel. Otherwise
+it asks before omitting unloaded sequences. The manifests stay in the plan.
+
+`decimateMinMax` defaults to the same point limit. It preserves first and last,
 then each interior bucket's minimum and maximum in original time order, within
-`maxPoints` (default 2,000). Its output is `{t, values}` with float64 arrays. Buckets
+`maxPoints`. Its output is `{t, values}` with float64 arrays. Buckets
 partition sample indices equally; ties keep the first occurrence. Budgets must be
 integers of at least 2, and an odd budget may leave one slot unused. Only finite
 samples at strictly increasing times are accepted. This helper does not change
@@ -1357,20 +1484,24 @@ and instrument plots, including what each edit does to the manifest, under Edito
 
 ## 13. Flame analysis folders (flame analysis 1.0, events 1.0 through 1.4)
 
-A separate format beside the plan, with its own version and schemas
-(`schema/flame-analysis-1.0.0`, `flame-event-1.0.0`, `flame-event-1.1.0`, `flame-event-1.2.0`, `flame-event-1.3.0`, `flame-event-1.4.0` and
-`flame-outlines-1.0.0`, mirrored in `python/fireplan/schemas/`). It holds one processed test filmed by
-calibrated cameras, for the flame analysis board
+A separate format beside the plan, with its own version and schemas in `schema/`,
+mirrored in `python/fireplan/schemas/`. The files are `flame-analysis-1.0.0.schema.json`,
+`flame-event-1.0.0.schema.json`, `flame-event-1.1.0.schema.json`,
+`flame-event-1.2.0.schema.json`, `flame-event-1.3.0.schema.json`,
+`flame-event-1.4.0.schema.json` and `flame-outlines-1.0.0.schema.json`.
+The folder holds one processed test filmed by calibrated cameras for the flame analysis board
 ([design](docs/flame-analysis-board-design.md)); `fireplan.flame_analysis` reads and
 checks it. It describes results, not how they were made: no field carries a
 pipeline's thresholds, coefficients or file layout. A plan never refers to it, and
 nothing in it changes the plan format.
 
 **Two manifests.** `analysis.json` (`format` `fireplan-flame-analysis`) names the site
-plan, the cameras (`id`, the site plan's `planCameraId`, an optional `label`), the time
-base (`label`, optional `description`), optional step texts and the events.
-Each event's manifest (`format` `fireplan-flame-event`) names its cameras in display
-order, its instants (`t_s` finite and strictly increasing, a unique file `stem` each), path
+plan, 1 to 8 cameras in total (`id`, the site plan's `planCameraId`, an optional
+`label`), the time base (`label`, optional `description`), optional step texts and
+the events. Each event's manifest (`format` `fireplan-flame-event`) names 1 to 8
+ordinary cameras in display order. From event 1.3, optional thermal cameras
+also come from that same list of analysis cameras (see Radiometric pictures).
+The event records its instants (`t_s` finite and strictly increasing, a unique file `stem` each), path
 templates, picture sizes, the hull's voxel size, its series and optional quality
 indices, key moments and notes. `analysis.json` is version `1.0.0`. An event is
 `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0` or `1.4.0` and is checked against the schema of its own version, so a folder

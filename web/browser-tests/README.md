@@ -7,82 +7,43 @@ runner uses Node's built-in WebSocket and Chromium's DevTools protocol.
 
 Chrome and Edge are detected in their usual Windows locations; Chrome on macOS
 and common Linux Chromium locations are also checked. Set `BROWSER_BIN` to an
-executable path if needed. Node 22 or newer is required. The browser must be
-allowed to launch renderer/GPU subprocesses. Every wait and DevTools call gives up
-after 15 s; set `BROWSER_TEST_TIMEOUT_MS` higher on a slow machine (CI uses 90 s,
-because its runners render WebGL in software on few cores).
+executable path if needed. Node 22.12 or later is required. The browser must be
+allowed to launch renderer/GPU subprocesses.
 
-Set `BROWSER_TEST_OUTPUT` to a JSON file path to save the report and two adjacent
-screenshots. The temporary browser profile is removed after the run. Checks,
-fixtures and the runner stay in this directory; generated reports and screenshots
-can go in the ignored `review/` directory.
+## Waits, output and scope
 
-The fixture page checks native form-key guards, detached-host theme access, text
-glyph presentation, temperature/probe pixels, overlap picking, cutaways, stepping,
-playback cancellation, looping, single-frame inspection and scale validation.
-The runner additionally sends real mouse/key input to check summary Space
-activation, focused transport shortcuts and native slider Home/End. It opens the
-built editor's Example plan to exercise window-level keyboard routing and compares
-transport typography, dimensions and speed options between workspaces. On its
-synthetic flame it checks the 55 s surface count, the linked CSV cursor, and actual
-play/pause advancement, and captures a nonempty frame for visual review. On its
-A8303sc camera it checks the single palette entry, the Lens options, a lens change
-by a real key on the Lens select (comparison row, field of view and focal length)
-and its undo. It checks that the A700 is also one palette entry placed with its 24°
-lens, then switches the same camera to the A700 by a real key on the Preset select,
-checks its six Lens options and undoes the switch. A typed 90 in the same camera's
-**Roll** field mounts it on its side, which frames the flame base it missed while
-keeping the lens, and undo levels it; a typed burner **Flame height** back-solves the
-HRR, and undo restores it. The fixture page checks the thermocouple readouts on
-`fixtures/thermocouple-view.ftp.json` in both languages at the inspector's 320 px
-width: beads seen, the closest pair and its tone, the 3 × 3 px spot, the lens table's
-TC column and the printed column, and their updates through a focal length edit, a
-lens change, a display unit change and undo. At a 1280 × 720 window it checks
-that the left rail shows Checks and its first card without scrolling, and that
-**From FDS** is folded, opens with a real Space and stays open through a pasted
-record's Create.
+- **Default wait:** 15 s for every wait and DevTools call (`BROWSER_TEST_TIMEOUT_MS`,
+  default `15000`).
+- **Longer waits:** the flame analysis board load and checks wait at least 60 s,
+  and MP4 video export waits at least 120 s (each uses `max(BROWSER_TEST_TIMEOUT_MS, ...)`).
+- **CI setting:** GitHub Actions runs on Windows with `BROWSER_TEST_TIMEOUT_MS=90000`
+  because software WebGL runs on few cores.
+- **Partial run:** set `BROWSER_TEST_PHASE=a11y` to run only the accessibility suite
+  (`accessibility.mjs`).
+- **Reports and screenshots:** set `BROWSER_TEST_OUTPUT` to a JSON file path (for
+  example under the ignored `review/` directory) to save the report and every PNG
+  screenshot captured during the run in that same folder. The temporary browser
+  profile is removed after the run; download fallbacks during accessibility checks
+  land in `review/accessibility-downloads/`.
+- **Manual inspection:** run `npm run dev -- --host 127.0.0.1` and open
+  `/browser-tests/visual-consistency.html?interactive=1` to leave the three-frame
+  `room_corner` FDS results fixture open after its checks.
 
-For test data it opens `fixtures/test-data/test-data.ftp.json` by answering the Open
-file chooser, opens **Test data…**, and attaches `logger-export.xlsx` and
-`room-test_devc.csv` through each source's file input (`DOM.setFileInputFiles`). It
-checks the sources' statuses, that an unchanged file shows no mismatch although a
-browser File carries its own modification time, the sheet preview's marked rows and
-time columns, the gauge
-constant taken from a channel name, the instrument list with bead heights, a mapping
-made by a real End key on an Instrument select and undone by Ctrl+Z inside the
-dialog, the channel filter, and Escape returning focus to the toolbar. It then selects
-the gauge and reads the plot's legend (both sources, Planned, Range), the labelled
-dashed planned line and the solid/dashed source lines, no warning above the plot for
-unchanged files, the slider's End readout, Collapse and Expand, and the rake's one line per bead
-and source. Deleting a mapped gauge raises `test-data-dangling`; clicking it opens the
-source with the flagged mapping focused, and at 1280 × 720 the dialog and its actions
-fit the window.
+## Pages and phases (`run.mjs`)
 
-Heat release rate curves (M17) are made with real input. On the test data plan a
-key on the burner's Curve select and Make t² curve give it a t² curve: the plan,
-which has no flame, gets the fire clock at rest with the cone at the peak; the
-gauge plot's Planned is a labelled dashed curve whose legend reads 0 kW/m² at
-ignition; a click on the plot's slider seeks the clock, and the plot and the bar
-read one time. A channel mapped to the burner by an End key in Test data… then
-becomes a curve through From test data, which says how many points it kept, and
-three undos leave the plan unmodified. On the Example, real keys pick t² growth
-and Fast, typed hold and decay update the time to peak, an invalid decay keeps its
-text and turns the button off, and Make t² curve gives the readout, sparkline and
-peak with focus kept; the flame clock's readout says the cone is at the peak at
-rest, follows Q(t) after four steps and returns to the peak on Home, and undo
-restores the steady burner. A table pasted out of order is refused by row, then a
-valid one is used. Deleting the flame turns the same bar into the fire clock
-(shared transport and speeds, no height legend), whose step lowers the flame
-height in the readout and whose Space plays and pauses; at 1280 × 720 the bar and
-the curve readout fit.
+| Page | Phases and checks |
+|---|---|
+| `/browser-tests/instruments17.html` | Velocity probe opening-normal alignment, undo, distant-opening disable state and mapped gas unit readout. |
+| `/browser-tests/hrr.html` | HRR curve inspector, drawing, remove/undo/redo, save/reload persistence and FDS ramp import preview. |
+| `/browser-tests/visual-consistency.html?interactive=1` | Form-key guards, detached-host theme access, glyphs, `room_corner` FDS results playback (temperature, probes, overlap picking, cutaways, stepping, cancellation, looping, scale checks, transport keys) and `thermocouple-view` readouts in EN and FR. |
+| `/browser-tests/flame-analysis.html` (`?check=1`, plain, `?lang=fr`) | Flame analysis board checks on `fixtures/flame-analysis/` (E1/E2, playback, stepping, drawer, full-res zoom, WebCodecs MP4 video export, PNG export, layout checks in English and French at 1280 × 720). |
+| `/dist/index.html` (built single-file editor) | Example flame playback; FDS device export; inspector editing; lens choice (A8303sc and A700); camera roll and burner flame height; as-built camera survey; `ft-in` editing and drawing; laptop left-rail layout (1280 × 720); format 1.7 instrument palette, fields, undo and focus after rebuild; test data sources (`logger-export.xlsx`, `room-test_devc.csv`), mapping, instrument plots, dangling warnings, planned curves and curves from test data; HRR curve editor (`t²`, table) and fire clock; Next test browser download and adoption; French interface at 1280 × 720 and preference persistence. |
+| `accessibility.mjs` (`/dist/index.html`, `visual-consistency.html?interactive=1`, `flame-analysis.html`) | `axe-core` WCAG 2.1 A/AA scans (no rule exclusions; fails on serious or critical violations) across Example EN/FR, FDS menu, every object inspector, HRR curve table, Export/Import FDS, Drawing, FDS results empty/loaded, `instruments17`, test data sources/mapping and flame analysis empty/loaded/export; plus keyboard navigation, live regions, `forced-colors` and `prefers-reduced-motion`. |
 
-For manual inspection, run `npm run dev -- --host 127.0.0.1` and open
-`/browser-tests/visual-consistency.html` at the URL and port Vite prints.
-The page also opens the public `room_corner` subset, selects a directed gauge and
-its history, renders every recorded quantity, and seeks to the final 60 s frame.
-Add `?interactive=1` to leave that three-frame results fixture open after the checks.
+## Outside this harness
 
-The fixture does not use a native file picker, write plan files or contact an
-external service. Chromium checks are separate from native WebView2 startup and
-OS file-dialog testing. Run `npm test` for Node-based identity and shortcut-policy
-regressions.
+This harness does not run inside the desktop WebView2 runtime, does not open native
+OS file dialogs and does not contact external services. Verify desktop packaging
+with `build.bat` (`--selftest`) and the native close prompt with
+`python/shell/check_close_prompt.py`, and run `npm test` in `web/` for Node-based
+unit regressions.

@@ -1,5 +1,7 @@
 # Reconstructed flame playback: design (M12, format 1.4)
 
+> **Archived 2026-12-18.** Implemented in v0.5.0 (2026-09-20). The user guide is [flame-playback.md](../flame-playback.md) and the binding rules are [CONVENTIONS.md](../../CONVENTIONS.md) section 11. Commit hashes quoted below predate the history rewrite of 2026-10-18 and do not resolve in this repository.
+
 Status: **implemented, 2026-09-19** (commits `4db780c`, `a21df3a` and the docs that
 followed). The open questions of the first draft were answered the same day and
 are recorded as decisions in section 12; section 13 records where the build

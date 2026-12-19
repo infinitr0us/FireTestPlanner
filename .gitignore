@@ -32,9 +32,6 @@ review/
 # pipeline (ten times the NPZ, same points); the NPZ files are the format the tool reads.
 fixtures/flame/voxels/*.ply
 
-# A full local FDS run kept beside the fixtures; the portable subset is fixtures/fds-results.
-fixtures/fds_2/
-
 # Private data kept beside the checkout and never published (test data and
 # recordings that are not ours to share). The committed fixtures are synthetic or public.
 local/

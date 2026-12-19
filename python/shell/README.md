@@ -3,18 +3,26 @@
 The same web bundle the browser runs, in a native window with native file dialogs
 and a recent-files list. Packaged as one `.exe`.
 
-```bash
-cd web && npm run build             # the bundle the shell hosts
+From the repository root in Command Prompt: build the bundle the shell hosts, make a
+venv (Python 3.11 or later; releases use 3.14), then run the app from source, run its
+self-test, check the unsaved-changes prompt natively, and package
+`dist/FireTestPlanner.exe`.
 
-cd python/shell
-py -3.14 -m venv .venv              # Python 3.11 or later; releases use 3.14
+```bat
+cd web
+npm ci
+npm run build
+cd ..\python\shell
+py -3.14 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
-
-.venv\Scripts\python.exe app.py                 # run it
+.venv\Scripts\python.exe app.py
 .venv\Scripts\python.exe app.py --selftest --log selftest.log
-.venv\Scripts\python.exe check_close_prompt.py  # the unsaved-changes prompt, natively
-.venv\Scripts\python.exe build_exe.py           # -> dist/FireTestPlanner.exe
+.venv\Scripts\python.exe check_close_prompt.py
+.venv\Scripts\python.exe build_exe.py
 ```
+
+On Windows, [`build.bat`](../../build.bat) in the repository root runs the web build,
+venv setup, packaging and `--selftest` in one step.
 
 `--selftest` boots the window, waits for the web app to call `/api/ready`, checks
 what it reported, prints a verdict and exits non-zero on failure. A GUI milestone
@@ -51,7 +59,7 @@ binds a bridge whose every call is `undefined`.
 
 The server binds `127.0.0.1` on a random free port and requires a per-run token,
 generated at launch and passed to the page in its query string. Loopback alone is
-not enough — without the token any other local process could POST to `/api/save`
+not enough: without the token any other local process could POST to `/api/save`
 and drive the user's file dialogs.
 
 ## API
@@ -66,35 +74,46 @@ and drive the user's file dialogs.
 | `/api/recent` | GET | Recent paths that still exist |
 | `/api/save-target` | POST | Chooses a plan's destination before the page rebases its links; writes nothing |
 | `/api/save` | POST | Writes the plan to the file `token` names; asks for a destination otherwise |
-| `/api/save-html` | POST | Native save dialog, writes an exported page |
+| `/api/save-html` | POST | Native save dialog, writes an exported HTML page |
+| `/api/save-fds` | POST | Native save dialog, writes exported FDS `&DEVC` lines (`.fds`) |
+| `/api/save-csv` | POST | Native save dialog, writes an exported instrument schedule (`.csv`) |
+| `/api/save-media` | POST | The raw body is an exported MP4 or PNG (`kind` and suggested `name` in the query); checked for its signature, written atomically where a native Save dialog says; 1 GiB cap |
 | `/api/open-fds` | POST | Native open dialog for an FDS input; returns its text and name |
 | `/api/read-fds-include` | POST | A file an `&CATF` names, confined to the input's folder and its subfolders |
 | `/api/pick-linked-files` | POST | Native dialog for spreadsheets or videos to link to an object |
 | `/api/linked-file` | POST | Open a linked file, show its folder, or read a spreadsheet's text |
+| `/api/test-data/file` | GET | Bounded binary read of a local `.xlsx`, `.xlsm`, `.csv`, `.tsv` or `.txt` test-data file (`path` in query; 64 MiB cap; returns `X-File-Modified`) |
 | `/api/pick-folder` | POST | Native folder dialog for a reconstructed flame's frames |
 | `/api/flame/list` | POST | The frame files a voxel folder holds; registers the folder for `/api/flame/frame` |
 | `/api/flame/frame` | GET | One frame's bytes, from a registered folder only |
 | `/api/flame-analysis/open` | POST | Native dialog for a flame analysis folder's `analysis.json`; the folder becomes a read-only session, returns `{token, name}` |
 | `/api/flame-analysis/file` | GET | One whole file of that folder by its `/` path, confined to the folder (no `..`, links out or non-files; 64 MiB cap) |
 | `/api/flame-analysis/close` | POST | Ends the session `token` names |
-| `/api/save-media` | POST | The raw body is an exported MP4 or PNG (`kind` and suggested `name` in the query); checked for its signature, written atomically where a native Save dialog says; 1 GiB cap |
 | `/api/presets` | GET, POST | The custom camera preset library in the settings file: read, or replace |
+| `/api/language` | GET, POST | The editor interface language (`en` or `fr`) in the settings file: read, or update |
 | `/api/results/open` | POST | Native dialog for an FDS `.smv`; opens a results session over its folder |
 | `/api/results/read` | GET | A byte range of one output the session's `.smv` names (including `RESULTS_DIR` subfolders) |
-| `/api/results/png` | POST | Native save dialog for a results snapshot |
+| `/api/results/png` | POST | Native save dialog for a results snapshot (base64 PNG data URL, 48 MB limit) |
 | `/api/results/close` | POST | Ends a results session |
 
 Everything else is served as static files from the bundle directory.
 
-Both save routes answer `{"path": ...}`, `{"error": ...}` or `null` — `/api/save`
-adds a `token` to the success answer. The three are distinct on purpose: `null` is a
-cancelled dialog, which needs no comment, while an `error` is the user's work not
-reaching the disk and has to be shown to them.
+Save routes follow three distinct return contracts:
+
+- **Plan save (`/api/save`)**: answers `{"path": ..., "token": ...}` on success,
+  `{"error": ...}` on failure, or `null` when the dialog is cancelled. (`/api/save-target`
+  answers `{"path": ..., "token": ...}` or `null` without writing.)
+- **Export saves (`/api/save-html`, `/api/save-fds`, `/api/save-csv`, `/api/results/png`,
+  `/api/save-media`)**: answer `{"path": ...}` on success, `{"error": ...}` on validation
+  or write failure, or `null` when cancelled. Keeping `null` distinct from `error` lets
+  the UI stay quiet on a cancelled dialog while showing the user any write error.
+- **Settings saves (`POST /api/presets`, `POST /api/language`)**: answer `{"saved": true}`
+  or `{"saved": false, "error": ...}`.
 
 **Document identity is a token, not a filename.** Every plan the shell reads or
 writes comes with an opaque token naming that file. The page keeps the token only
-while the document it arrived with is the one on screen — `replaceDocument` drops it
-unless a new one is supplied — and sends it back on a plain Save. The shell writes to
+while the document it arrived with is the one on screen (`replaceDocument` drops it
+unless a new one is supplied) and sends it back on a plain Save. The shell writes to
 the file the token names and to nothing else; no token, or one it never issued, means
 a Save As dialog. This is what stops three ways of losing a file that a basename
 match allowed: opening a plan the page then rejects (its name matched the plan that
@@ -117,7 +136,7 @@ is what keeps it in the tens of megabytes.
 
 Use `--console` when building if you want to see `--selftest` output from the exe.
 
-Note that `build_exe.py` packages whatever is already in `web/dist` — it does not
+Note that `build_exe.py` packages whatever is already in `web/dist` and does not
 build it. Prefer `build.bat` in the repo root, which rebuilds the bundle first and
 then verifies the packaged exe; running `build_exe.py` alone after editing the
 frontend produces an exe carrying the previous bundle.

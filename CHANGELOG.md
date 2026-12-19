@@ -5,7 +5,11 @@ while the version is 0.x, a minor release may change behaviour. The plan file fo
 has its own version (`fire-test-plan` 1.0.0 to 1.7.0, one JSON Schema each in `schema/`),
 and a plan written by any release opens in every later one.
 
-## [Unreleased]
+## [0.10.0] - 2026-12-18
+
+The flame analysis board. No plan format change (still 1.7.0 at most): the board reads
+its own folder format (flame analysis 1.0.0, events 1.0.0 to 1.4.0, outlines 1.0.0;
+CONVENTIONS section 13), and a plan written by 0.10.0 opens in 0.9.0.
 
 ### Added
 - **Reference heat release rate series on the flame analysis board (event 1.4).**
@@ -54,7 +58,8 @@ and a plan written by any release opens in every later one.
   fields, `files.mesh` (a smoothed surface of the 3-D flame per instant, a small binary
   PLY in the plan frame, CONVENTIONS section 13) and `responseTime_s` on the measured
   heat release rate. A 1.0 event still opens; `fireplan.flame_analysis` gains
-  `write_mesh` and `read_mesh`. The synthetic test's E1 is now 1.1, with meshes.
+  `write_mesh` and `read_mesh`. Event 1.1 introduced meshes, which the synthetic
+  test's E1 includes.
 - **On the flame analysis board:** **Hull check** draws the 3-D flame through each
   camera over its picture, with how much of the flame outline it covers; **Heat
   released** shows the running total in MJ; **As the hood sees it** passes the
@@ -85,6 +90,13 @@ and a plan written by any release opens in every later one.
   `python/shell/FireTestPlanner.ico` from the SVG masters in `web/src/assets/`.
 
 ### Changed
+- **Documentation reorganised.** `PLAN.md` is now a short living roadmap (status,
+  decisions that bind new work, open questions, known limitations); the earlier plan,
+  the original brief and finished design documents moved to `docs/history/`.
+  `CONVENTIONS.md` opens with the format versions, a map of which sections to read for
+  each kind of change, and the minimal plan example, which a test keeps valid. The
+  format rules, feature guides, READMEs and a new `fixtures/README.md` were checked
+  against the code and corrected.
 - The flame analysis board shows flame volume in m³ (ft³ in imperial), as the cards and
   readings of its other quantities already were in SI. Plot readings keep one number of
   decimals per plot, so a reading does not change width as the cursor moves.
@@ -114,12 +126,15 @@ and a plan written by any release opens in every later one.
   shared as a test corpus (`fixtures/flame-analysis-validation/`). The synthetic
   test's hulls now store their real voxel size.
 - **The flame analysis board at laptop size:** at 1280 x 720 with four cameras and four
-  key moments, every plot is on screen without scrolling (a plot takes the height its
-  legend needs rather than a fixed minimum, and keeps it while the values at the
-  cursor change during playback), the playback bar stays on one row, and a
-  key moment's label near the plot's right edge goes to the left of its line instead
-  of being cut off, on screen and in the export. The synthetic test gains a fourth key
-  moment (Hood peak) so the browser checks cover this case.
+  key moments, a plot takes the height its legend needs rather than a fixed minimum
+  (keeping that height as cursor values change during playback), the playback bar stays
+  on one row, and a key moment's label near the plot's right edge goes to the left of
+  its line instead of being cut off, on screen and in the export. At 1280 x 720 the
+  plot column fits without scrolling apart from extra height for a wrapped second row
+  of plot-bar toggles (**Draw as it plays**), the heat flux gauge toggles (event 1.2)
+  and a wrapped reference legend row (event 1.4); on 1920 x 1080 or larger screens,
+  every plot fits without scrolling. The synthetic test gains a fourth key moment
+  (Hood peak) so the browser checks cover this case.
 - **Desktop app:** adding the file extension after a save dialog never overwrites
   another file (MP4, PNG, FDS and CSV), the analysis folder reader checks the file it
   actually opened, and request bodies that are oversized or not JSON objects are refused.
@@ -419,6 +434,7 @@ Plan format 1.0.0.
 - The desktop app: the same bundle in a native window (pywebview, WebView2), native
   file dialogs and recent files, packaged as one exe.
 
+[0.10.0]: https://github.com/infinitr0us/FireTestPlanner/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/infinitr0us/FireTestPlanner/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/infinitr0us/FireTestPlanner/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/infinitr0us/FireTestPlanner/compare/v0.6.0...v0.7.0

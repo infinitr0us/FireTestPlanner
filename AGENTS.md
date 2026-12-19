@@ -1,7 +1,13 @@
 # Repository development instructions
 
-Read [CONVENTIONS.md](CONVENTIONS.md) for changes to plan data, coordinates, units,
-import/export or format versions.
+For changes to plan data, coordinates, units, import/export or format versions, read
+[CONVENTIONS.md](CONVENTIONS.md): its "Where to read" table names the sections for each
+kind of change (sections 1, 2, 6, 7 and 8 always). Keep its section numbers stable;
+code and tests cite them.
+
+[PLAN.md](PLAN.md) holds the current status, the decisions that bind new work, open
+questions and known limitations. [docs/history/](docs/history/README.md) is background
+only: where it differs from the living documents, it is out of date.
 
 For any new or changed UI, scene, plot, overlay, playback control, drawing or
 exported figure, read [docs/visual-language.md](docs/visual-language.md) before
