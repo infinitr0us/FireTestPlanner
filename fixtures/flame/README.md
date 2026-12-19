@@ -22,8 +22,10 @@ z=0.009947643979057563 m. There are 948,705 occupied cells over the run, at most
 31,013 per frame; 215,156 surface cells are drawn (22.7%). The NPZ total is
 2,817,087 bytes; the packed stream is 288,028 bytes, or 65,024 bytes gzipped.
 
-Open **flame-test.ftp.json** in the editor and press play. Select the burner for
-the volume plot, which follows the same clock. From the repository root:
+Open **flame-test.ftp.json** in the editor and press play (in a browser tab, click
+**Load frames…** and reselect the `voxels/` folder first; the desktop app reads local
+frames automatically). Select the burner for the volume plot, which follows the same
+clock. From the repository root:
 
 ```text
 python tools/build_synthetic_flame.py

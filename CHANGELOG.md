@@ -54,7 +54,8 @@ and a plan written by any release opens in every later one.
   fields, `files.mesh` (a smoothed surface of the 3-D flame per instant, a small binary
   PLY in the plan frame, CONVENTIONS section 13) and `responseTime_s` on the measured
   heat release rate. A 1.0 event still opens; `fireplan.flame_analysis` gains
-  `write_mesh` and `read_mesh`. The synthetic test's E1 is now 1.1, with meshes.
+  `write_mesh` and `read_mesh`. Event 1.1 introduced meshes, which the synthetic
+  test's E1 includes.
 - **On the flame analysis board:** **Hull check** draws the 3-D flame through each
   camera over its picture, with how much of the flame outline it covers; **Heat
   released** shows the running total in MJ; **As the hood sees it** passes the
@@ -114,12 +115,15 @@ and a plan written by any release opens in every later one.
   shared as a test corpus (`fixtures/flame-analysis-validation/`). The synthetic
   test's hulls now store their real voxel size.
 - **The flame analysis board at laptop size:** at 1280 x 720 with four cameras and four
-  key moments, every plot is on screen without scrolling (a plot takes the height its
-  legend needs rather than a fixed minimum, and keeps it while the values at the
-  cursor change during playback), the playback bar stays on one row, and a
-  key moment's label near the plot's right edge goes to the left of its line instead
-  of being cut off, on screen and in the export. The synthetic test gains a fourth key
-  moment (Hood peak) so the browser checks cover this case.
+  key moments, a plot takes the height its legend needs rather than a fixed minimum
+  (keeping that height as cursor values change during playback), the playback bar stays
+  on one row, and a key moment's label near the plot's right edge goes to the left of
+  its line instead of being cut off, on screen and in the export. At 1280 x 720 the
+  plot column fits without scrolling apart from extra height for a wrapped second row
+  of plot-bar toggles (**Draw as it plays**), the heat flux gauge toggles (event 1.2)
+  and a wrapped reference legend row (event 1.4); on 1920 x 1080 or larger screens,
+  every plot fits without scrolling. The synthetic test gains a fourth key moment
+  (Hood peak) so the browser checks cover this case.
 - **Desktop app:** adding the file extension after a save dialog never overwrites
   another file (MP4, PNG, FDS and CSV), the analysis folder reader checks the file it
   actually opened, and request bodies that are oversized or not JSON objects are refused.
