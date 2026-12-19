@@ -6,7 +6,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 //   npm run build                 -> dist/index.html, a single self-contained file
 //   SPLIT=1 npm run build         -> conventional split bundle
 //
-// The single file is the lightweight variant from PLAN.md: no server, no install,
+// The single file is the lightweight variant of the original brief: no server, no install,
 // works offline, and can be emailed to a collaborator who then double-clicks it.
 // It is also what the pywebview shell loads, so the desktop exe and the shareable
 // page run byte-identical code.

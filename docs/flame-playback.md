@@ -140,7 +140,7 @@ the floor; no reconstruction code is required to read the format.
 
 `scan_folder()` writes the same manifest the editor does, and the two engines are
 held to identical manifests and identical packed bytes on the fixture. See
-CONVENTIONS.md section 11 for the rules and [the design](flame-playback-design.md)
+CONVENTIONS.md section 11 for the rules and [the design](history/flame-playback-design.md)
 for the reasoning.
 
 ## Deliberate limits

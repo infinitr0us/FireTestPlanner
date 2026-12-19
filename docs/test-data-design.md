@@ -1,6 +1,6 @@
 # Measured test data on the instruments: design (M16, format 1.6)
 
-Status: design, 2026-11-02. Phase B of [PLAN.md section 9](../PLAN.md#9-next-round-2026-11).
+Status: design, 2026-11-02. Phase B of [PLAN.md section 9](history/plan-2026-11.md#9-next-round-2026-11).
 
 ## What it is for
 

@@ -1,6 +1,8 @@
 # Fires that change, more instruments, and the plan after setup: design (M17, format 1.7)
 
-Status: design, 2026-11-02. Phase C of [PLAN.md section 9](../PLAN.md#9-next-round-2026-11).
+> **Archived 2026-12-18.** Implemented and released in v0.8.0 (2026-11-02). Some rules changed during the build; where this text differs, [CONVENTIONS.md](../../CONVENTIONS.md) sections 5a, 5b, 7, 8 and 9 are binding.
+
+Status: design, 2026-11-02. Phase C of [PLAN.md section 9](plan-2026-11.md#9-next-round-2026-11).
 
 Sections 3 and 5 implemented on `feat/asbuilt-series`: as-built poses extend 1.7.0;
 series remains open metadata. Pose provenance is `cam.pose_used(pose)`, and

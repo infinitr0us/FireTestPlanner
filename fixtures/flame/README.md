@@ -35,5 +35,5 @@ The flame builder regenerates the plan, `.fvs` and `expected.json` using the
 Python reader (including little-endian uint16 surface-cell digests). Run both
 test suites after regenerating; they pin manifests, packed bytes and surfaces.
 
-See [the design](../../docs/flame-playback-design.md) for the format and the
+See [the design](../../docs/history/flame-playback-design.md) for the format and the
 reasoning, and CONVENTIONS.md section 11 for the rules.

@@ -1,5 +1,7 @@
 # Ideas for 3D visualization project
 
+> **Archived 2026-12-18.** The original brief of 2026-08-15, formerly `ideas.md` at the repository root. Both variants became one shared editor in two shells, and flame import shipped as reconstructed flame playback; see [PLAN.md](../../PLAN.md).
+
 ## General goal
 
 1. Build a platform that could make fire test plans and have 3D visualizations

@@ -1,40 +1,122 @@
 # Conventions
 
-Normative reference for `fire-test-plan` formats 1.0.0 through 1.7.0, and (section 13)
-for the separate flame analysis folder format 1.0.0. If code and
-this document disagree, this document is wrong and should be fixed — but check the
-tests first, because they encode these rules directly.
+Normative reference for `fire-test-plan` formats 1.0.0 through 1.7.0 and, in section 13, for the
+separate flame analysis folder formats (analysis 1.0.0, events 1.0.0 to 1.4.0, outlines 1.0.0). If
+code and this document disagree, this document is wrong and should be fixed; check the tests first,
+though, because they encode these rules directly.
 
-**What 1.1 added**, all of it additive: `camera.zoomFactor`, `burner.fire.
-radiativeFraction`, and the `heatFluxSensor` and `thermocouple` object types.
-Nothing 1.0 allowed became invalid, and a 1.1 plan opened in a 1.0 tool keeps its
-sensors through the unknown-object path in section 6.
+What each plan format version added, and which contents require it, is the table in section 8. The
+version a file declares is *derived* from its contents, not authored.
 
-**What 1.2 added**: one object type, `obstruction` — the box that is neither wall nor
-slab. `meta.source` is documented in the 1.2 schema but is *not* a 1.2 feature and
-does not bump anything: `meta` is open in every 1.x schema, so a plan imported from
-FDS that holds nothing past 1.0 still declares 1.0.0. Section 9 covers the import.
+This file is about the *file*. How the editor looks (its colours, labels, transport bar and print
+palette, and the checklist for any new scene or panel) is
+[docs/visual-language.md](docs/visual-language.md), the same kind of reference for the screen as this
+one is for the format.
 
-**What 1.3 added**: `linkedFiles` on burners, cameras, heat flux sensors and
-thermocouples. These are external file references and optional burner reconstruction
-snapshots; they do not populate the reserved `camera.recording` block or alter any
-planned-fire correlation. See section 10 and [the usage guide](docs/linked-files.md).
+## Where to read
 
-**What 1.4 added**: the `reconstructedFlame` object type — a measured flame, the
-visual hull the pipeline reconstructs from the test's cameras, played back in the
-layout — and the `voxelSequence` link kind that carries its manifest. `display`
-gains the advisory `opacity` and `colorMode`; `timeOffset_s` is reserved on links.
-Section 11.
+Read the sections for the change you are making; the section numbers are stable and cited from code
+and tests.
 
-**What 1.5 added**: the `ft-in` display length preference, feet and fractional
-inches. Stored quantities and geometry remain SI. Section 2.
+| Change | Sections |
+|---|---|
+| Any change to plan data (always) | 1 World frame, 2 Units, 6 Forward compatibility, 7 Writing files, 8 Declaring a version |
+| Cameras, lenses, zoom, roll, projection | 3, 4 |
+| Burners, fire correlations, heat release rate curves | 5 |
+| Object transforms, as-built poses, obstructions | 5a |
+| Instruments and their predictions | 5b |
+| FDS import and device export | 9, with 3 and 5a for frames |
+| Linked files and paths | 10 |
+| Reconstructed flame playback | 10, 11 |
+| Measured test data | 10, 12, and [docs/test-data-readers.md](docs/test-data-readers.md) for the table readers |
+| Flame analysis folders and the board | 13, following its references to 3 and 11 |
 
-Which version a file declares is *derived*, not authored — see section 8.
+## A minimal plan
 
-This file is about the *file*. How the editor looks — its colours, labels, transport
-bar and print palette, and the checklist for any new scene or panel — is
-[docs/visual-language.md](docs/visual-language.md), the same kind of reference for
-the screen as this one is for the format.
+A complete, valid 1.0.0 plan, comments aside; `python/tests/test_docs.py` keeps it that way. Later
+versions add to this shape (section 8).
+
+```jsonc
+{
+  "format": "fire-test-plan",
+  "version": "1.0.0",
+  "meta": {
+    "title": "Pool fire test #3",
+    "author": null, "siteName": null,
+    "created": "2026-08-15T00:00:00Z",
+    "modified": "2026-08-15T00:00:00Z",
+    "notes": null
+  },
+  "units": {
+    "length": "m", "angle": "rad", "power": "kW", "temperature": "C",
+    "display": { "length": "ft", "angle": "deg" }
+  },
+  "coordinateSystem": {
+    "convention": "Z-up-right-handed",           // CONVENTIONS §1
+    "origin": "burner-center-floor",
+    "northAzimuth_rad": null                     // compass bearing of +Y, when it matters
+  },
+  "objects": [
+    {
+      "id": "cam-t650",
+      "type": "camera",
+      "name": "FLIR T650sc LWIR",
+      "transform": {
+        "position_m": [-2.74, 0.0, 1.5],
+        "rotation_quat": [0.386921, -0.386921, -0.591855, 0.591855], // xyzw, camera-to-world
+        "aimTarget_m": [0.0, 0.0, 0.3]           // authoring intent; quat is authoritative
+      },
+      "camera": {
+        "modality": "LWIR",
+        "presetId": "flir-t650sc-25deg",
+        "resolution_px": [640, 480],
+        "sensor_mm": [10.88, 8.16],              // 640 x 17 um pitch
+        "focalLength_mm": 24.6,                  // field of view is derived, never stored
+        "principalPoint_px": null,
+        "distortion": null,
+        "intrinsicsSource": "datasheet",
+        "spectralBand_um": [7.5, 14.0],
+        "framerate_hz": 30
+      },
+      "mount": { "type": "tripod", "height_m": 1.5 },
+      "recording": null                          // reserved: always null in 1.x
+    },
+    {
+      "id": "burner-1",
+      "type": "burner",
+      "transform": { "position_m": [0.0, 0.0, 0.0] },
+      "footprint": { "shape": "circle", "diameter_m": 0.3 },
+      "rimHeight_m": 0.05,
+      "fire": { "fuel": "n-heptane", "hrr_kw": 120, "hrrCurve": null }
+    },
+    {
+      "id": "hood-1",
+      "type": "hood",
+      "transform": { "position_m": [0.0, 0.0, 0.0] },
+      "opening_m": [2.4, 2.4], "height_m": 2.6, "skirtDepth_m": 0.3,
+      "duct": { "diameter_m": 0.4, "length_m": 2.0 }
+    },
+    {
+      "id": "wall-n",
+      "type": "wall",
+      "polyline_m": [[-3.0, 2.5], [3.0, 2.5]], "height_m": 3.0, "thickness_m": 0.2,
+      "openings": [{ "offset_m": 2.5, "width_m": 0.9, "sillHeight_m": 0.0, "height_m": 2.1 }]
+    }
+  ]
+}
+```
+
+- **Rotation is a quaternion** (`xyzw`, camera-to-world), unambiguous in the world frame of section 1.
+  `aimTarget_m` records the authoring intent and stays consistent with it, but the quaternion is what a
+  consumer reads (section 3).
+- **`presetId` is a hint, not a dependency.** Every intrinsic is stored inline, so a file opened
+  without the preset library still describes the rig fully (section 4). The field of view is derived,
+  never stored.
+- **Unknown object types and keys survive** a round trip through an older tool (section 6).
+- **`camera.recording` is reserved** and must be `null` in every 1.x schema. Recorded data are
+  referenced with `linkedFiles` (section 10).
+- Because the origin is the burner centre at floor level, a camera's standoff is the length of its
+  position vector.
 
 ---
 
