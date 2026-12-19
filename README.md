@@ -221,11 +221,11 @@ gas points, load cells and burners. A gauge logged in volts takes its calibratio
 constant from the channel name (`..._23.17kW/m2permV`), and an FDS `_devc.csv` offers
 mapping suggestions for exact matches to instrument names and exported device IDs. It
 skips ambiguous matches, and suggests a gas sampling point only when exactly one channel
-matches it. Check the quantity, species and mapping before comparing. Selecting an
-instrument then plots its measured series (solid) and its simulated series (dashed)
-against seconds from ignition, with the plan's prediction where a model exists (gauges,
-thermocouple beads and burners; probes, gas points and load cells have none) and a
-gauge's range. The plan records the mapping, never the samples;
+matches it. Check the quantity, species and mapping before comparing. Selecting a
+gauge, thermocouple or burner then plots its measured series (solid) and its simulated
+series (dashed) against seconds from ignition, with the plan's prediction and a gauge's
+range. Probes, gas sampling points and load cells can be mapped but have no plot or
+prediction. The plan records the mapping, never the samples;
 **Share…** embeds only loaded, mapped series (at most 2,000 points each, skipping
 whole sources past a 5,000,000-byte budget). Load the data before exporting and check
 the exported page; see [CONVENTIONS.md](CONVENTIONS.md) section 12 and
@@ -245,10 +245,11 @@ flame through it, and the instrument plots draw the prediction as a curve.
 and gas sampling points as `&DEVC` lines (load cells are written as comments), in the
 source FDS file's frame when the plan came from an import. Device IDs are built from
 instrument names, cleaned and de-duplicated, with `<name>_<species>` per gas species.
-A single device usually keeps its source ID, and a rake whose beads were a consecutive
-numbered range gets those IDs back without zero padding. Cleaning, duplicate names and
-co-located gas devices that merged on import can still change IDs (CONVENTIONS section
-9), so check quantity, species and channel mapping before comparing a run. Wall-mounted gauges and surface
+A single device usually keeps its source ID. A rake gets its source IDs back, without
+zero padding, when they share a prefix and their numbers increase by one from the
+lowest bead to the highest. Cleaning, duplicate names and co-located gas devices that
+merged on import can still change IDs (CONVENTIONS section 9), so check quantity,
+species and channel mapping before comparing a run. Wall-mounted gauges and surface
 thermocouples get their `IOR`. Geometry is not written: a model needs a mesh and
 surfaces the plan does not hold. FDS 6.9.1 accepts the result
 (`tools/check_fds_device_export.py`).
