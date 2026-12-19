@@ -5,7 +5,11 @@ while the version is 0.x, a minor release may change behaviour. The plan file fo
 has its own version (`fire-test-plan` 1.0.0 to 1.7.0, one JSON Schema each in `schema/`),
 and a plan written by any release opens in every later one.
 
-## [Unreleased]
+## [0.10.0] - 2026-12-18
+
+The flame analysis board. No plan format change (still 1.7.0 at most): the board reads
+its own folder format (flame analysis 1.0.0, events 1.0.0 to 1.4.0, outlines 1.0.0;
+CONVENTIONS section 13), and a plan written by 0.10.0 opens in 0.9.0.
 
 ### Added
 - **Reference heat release rate series on the flame analysis board (event 1.4).**
@@ -86,6 +90,13 @@ and a plan written by any release opens in every later one.
   `python/shell/FireTestPlanner.ico` from the SVG masters in `web/src/assets/`.
 
 ### Changed
+- **Documentation reorganised.** `PLAN.md` is now a short living roadmap (status,
+  decisions that bind new work, open questions, known limitations); the earlier plan,
+  the original brief and finished design documents moved to `docs/history/`.
+  `CONVENTIONS.md` opens with the format versions, a map of which sections to read for
+  each kind of change, and the minimal plan example, which a test keeps valid. The
+  format rules, feature guides, READMEs and a new `fixtures/README.md` were checked
+  against the code and corrected.
 - The flame analysis board shows flame volume in m³ (ft³ in imperial), as the cards and
   readings of its other quantities already were in SI. Plot readings keep one number of
   decimals per plot, so a reading does not change width as the cursor moves.
@@ -423,6 +434,7 @@ Plan format 1.0.0.
 - The desktop app: the same bundle in a native window (pywebview, WebView2), native
   file dialogs and recent files, packaged as one exe.
 
+[0.10.0]: https://github.com/infinitr0us/FireTestPlanner/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/infinitr0us/FireTestPlanner/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/infinitr0us/FireTestPlanner/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/infinitr0us/FireTestPlanner/compare/v0.6.0...v0.7.0

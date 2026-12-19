@@ -1,9 +1,8 @@
 # FireTestPlanner: plan and roadmap
 
-Status: **v0.9.0** is the latest release (2026-11-02, plan format 1.7.0). Since then the flame analysis
-board has been built (flame analysis folder format 1.0.0, event formats 1.0.0 to 1.4.0); it is listed
-under Unreleased in [CHANGELOG.md](CHANGELOG.md) and is due in **v0.10.0**. The French interface ships
-as a draft.
+Status: **v0.10.0** is the latest release (2026-12-18, plan format 1.7.0). It added the flame
+analysis board (flame analysis folder format 1.0.0, event formats 1.0.0 to 1.4.0). The French
+interface ships as a draft.
 
 This file is the living roadmap: what the tool covers, the decisions that bind new work, what is still
 open and what is known not to work. The format rules are in [CONVENTIONS.md](CONVENTIONS.md) and the
@@ -23,7 +22,7 @@ project got here (milestones M0 to M20, the original brief, finished designs) is
 | Reconstructed flame playback | CONVENTIONS §11 | [docs/flame-playback.md](docs/flame-playback.md) |
 | Measured test data on the instruments | CONVENTIONS §12 | [docs/test-data-design.md](docs/test-data-design.md), [docs/test-data-readers.md](docs/test-data-readers.md) |
 | As built and test series | CONVENTIONS §§5a and 7 | [README](README.md#after-setup-as-built-and-the-next-test) |
-| Flame analysis board (unreleased, v0.10.0) | CONVENTIONS §13 | [docs/flame-analysis-board-design.md](docs/flame-analysis-board-design.md) |
+| Flame analysis board (v0.10.0) | CONVENTIONS §13 | [docs/flame-analysis-board-design.md](docs/flame-analysis-board-design.md) |
 | Python reader `fireplan` | CONVENTIONS | [python/README.md](python/README.md) |
 
 ## 2. Decisions that bind new work
