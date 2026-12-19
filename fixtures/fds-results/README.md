@@ -49,9 +49,10 @@ validated prediction of a particular lining's fire performance.
   Smoke3D quantities by default for this combustion case.
 
 The importer yields four walls, a door, one ceiling, a 300 kW burner, thirteen
-gauges and four six-bead rakes: seventeen instrument objects. Its origin offset
-is (1.11, 2.11, 0.5) m. `LINING` is reported as `fds-fire-not-a-burner`; the slab
-is not emitted as an object. No behavior had to move to review-cases.json.
+gauges, four six-bead rakes and three velocity probes: twenty instrument objects
+(from the forty FDS devices). Its origin offset is (1.11, 2.11, 0.5) m. `LINING` is
+reported as `fds-fire-not-a-burner`; the slab is not emitted as an object. No behavior
+had to move to review-cases.json.
 
 Run completion and wall time: FDS-6.9.1-0-g889da6a-release completed all 60 s and 6,986
 time steps in 707.347 s wall time (one process, OMP_NUM_THREADS=1). The `.out`
