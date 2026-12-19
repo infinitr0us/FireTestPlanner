@@ -55,7 +55,7 @@ web/src/scene       Three.js scene builders
 web/src/state       stores and clocks (playback, flame, test data)
 web/src/ui          panels, dialogs, the FDS results workspace and the flame analysis board
 web/src/export      drawings and reports
-web/browser-tests   browser checks (npm run test:browser)
+web/browser-tests   browser checks (npm run test:browser) and ad-hoc probes (probe/)
 python/fireplan     the Python reader (wheel), with a mirror of schema/
 python/shell        the desktop shell and the exe build
 schema/             one JSON Schema per format version

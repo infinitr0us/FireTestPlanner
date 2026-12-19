@@ -635,6 +635,8 @@ guard checks. It does not cover shader data colors, print ink or all legacy
 geometry literals. New screen colors belong in `styles.css :root`, and new
 instrument defaults in `core/visual.ts`.
 
-See `web/browser-tests/README.md` for the repeatable DOM/WebGL and native-key checks.
+See `web/browser-tests/README.md` for the repeatable DOM/WebGL and native-key checks,
+and for the ad-hoc probes that inspect one state in headless Chromium or in WebView2
+(the desktop engine, for rendering and colour on a real GPU).
 Screenshots and run logs can stay local in the ignored `review/` directory; reusable
 fixtures and runners belong under `web/browser-tests/` so checks can be rerun.
