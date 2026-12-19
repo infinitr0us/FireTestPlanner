@@ -1,8 +1,8 @@
-# Measured table readers (M16 part 1)
+# Measured table readers
 
 These APIs read cached table values independently of the plan model. They do not
 change the file format, evaluate formulas, execute macros, convert units, apply
-calibration, or interpolate samples. See [the design](test-data-design.md).
+calibration, or interpolate samples. See [Test data on the instruments](test-data-design.md).
 
 | Operation | TypeScript (`web/src/core/`) | Python (`fireplan`) |
 | --- | --- | --- |
@@ -45,9 +45,9 @@ suffixes are added.
 
 ## Detection decisions
 
-These rules are mirrored and tested in both engines. The returned layout is a
-guess and is intended to be overridden by the future UI. All layout rows are
-1-based and `timeColumn`/`time_column` is 0-based.
+These rules are mirrored and tested in both engines. The **Test data…** dialog
+lets you override the detected layout. All layout rows are 1-based and
+`timeColumn`/`time_column` is 0-based.
 
 1. Before the first row with two leading numeric cells, look for adjacent
    `<name>_Time` or `<name>_Time*` / `<name>` pairs, case-insensitively. Matched
@@ -158,8 +158,20 @@ trim fields as the existing reconstruction importer does, and pad short rows wit
 null. The reconstruction importer shares that parser but retains its previous
 blank-row skipping, row limit and stricter measurement validation.
 
-`python -S tools/build_test_data_fixture.py` uses only the stdlib and the reader
-modules to generate all files in `fixtures/test-data/`, including `expected.json`.
+To regenerate `fixtures/test-data/`, run both commands from the repository root
+in this order.
+
+```sh
+python -S tools/build_test_data_fixture.py
+python tools/build_test_data_model_fixture.py
+```
+
+1. The reader builder uses the standard library and the reader modules to write
+   `logger-export.xlsx`, `room-test_devc.csv`, `plain.csv` and `expected.json`.
+2. The model builder reads the workbook and FDS CSV without changing them and
+   writes `test-data.ftp.json` and `series-expected.json`. It needs the NumPy and
+   jsonschema dependencies of `fireplan`.
+
 The workbook has metadata first, 600 logger samples at 0..599 s, processed data
 at -120..479 s, errors, duplicate/all-missing channels and a reset at sheet row 605.
 Its processed headers mix names across rows, `Free_0`/`Free_0r` fillers, `[mim]`
@@ -168,23 +180,18 @@ and gauges in V, mV and kW/m2. The shift hint is 120 seconds at B3; the unrelate
 numeric header note is placed at D4 so it does not touch the B4 shift label.
 A supplementary metadata sheet tests merging, a constants sheet tests ambiguous
 shift values, and the rich/inline-string sheet remains. The instruments total **13** channels
-(3 gauges + 5 tree beads + 2 duct thermocouples + O2 + CO2 + pressure); the fixture
-preserves all of them despite the original brief's total of 12. The logger has
-**no units row**; units come from the metadata tables. All values are synthetic.
+(3 gauges + 5 tree beads + 2 duct thermocouples + O2 + CO2 + pressure). The logger
+has **no units row**. Units come from the metadata tables. All values are synthetic.
 
 Both suites compare every fixture layout, metadata map, channel name, normalized
 and raw unit, column, sample count, missing count, first/last pair, shift hint,
 calibration hint and warning; numeric tolerance is relative 1e-12.
 Unit tests cover independent hand-written XML/table cases, and each suite times
 reading an in-memory 5,000-row by 60-column workbook (3 s TypeScript, 15 s Python).
-No browser or native UI behavior is changed or verified by this reader-only work.
 
+## Plan sources
 
-## Plan sources (part 2)
-
-The format 1.6 model and series API are specified in CONVENTIONS section 12 and
-[test-data-design.md](test-data-design.md). Part 1 readers remain independent of
-plans and calibration. `python tools/build_test_data_model_fixture.py` builds the
-plan and `series-expected.json` from the existing reader fixtures without changing
-them. This sibling builder uses the installed numpy/jsonschema dependencies of
-fireplan; the original reader-only builder still works with `python -S`.
+The readers work independently of plans and calibration.
+[CONVENTIONS section 12](../CONVENTIONS.md#12-test-data-16) specifies the format
+1.6 model and series API. See [Test data on the instruments](test-data-design.md)
+for the editor workflow and Python example.

@@ -85,8 +85,8 @@ the resolution. Only the surface cells are drawn, about 23% across the synthetic
 
 | Code | Means |
 |---|---|
-| `flame-below-floor` | The hull reaches more than a voxel below the burner's floor: the rig frame is offset. Correct the object's position |
-| `flame-off-burner` | The hull is centred further than the pan's diameter from its burner: the rig frame is not the plan frame. Correct the transform |
+| `flame-below-floor` | The hull reaches more than one grid pitch below the burner's floor. Check the object's position. |
+| `flame-off-burner` | The horizontal distance from the burner to the centre of the hull's transformed bounds exceeds the larger of the effective burner diameter and 0.25 m. Check the transform. |
 | `flame-csv-mismatch` | The burner's CSV snapshot does not match the frames (timestamps or voxel counts): it is from another run |
 | `flame-burner-unknown` | `burnerId` names no burner; the primary is used |
 
@@ -100,15 +100,16 @@ checks or the instrument verdicts.
 
 The plan stores a reference and a manifest, never the voxels: the folder's path
 (relative to the plan when possible, like every link), the grid, the bounds and
-one `[timestamp, voxel count]` per frame. The desktop app reads the frames when
-the plan opens, except from a network share (a `\\server\share` path): opening a
-plan does not contact another machine, so those frames wait for **Load frames**. A
-browser tab keeps the folder's name and asks for the folder again after reopening
-(**Load frames…**).
+one `[timestamp, voxel count]` per frame. The desktop app reads local frames
+when the plan opens. Use **Load frames…** for a network share or to reselect
+the folder after reopening in a browser tab (see
+[CONVENTIONS section 10](../CONVENTIONS.md#10-linked-test-files-13)).
 
-**Share…** embeds the loaded frames in the exported page, packed and compressed,
-up to 25 MB (the example's frames come to 65,024 bytes, or 63.5 KiB). Over that,
-the page is exported without them and says so. A viewer opened from such a page plays with nothing on disk.
+**Share…** can include loaded frames for offline playback. All flames together
+have a 25 MiB packed, compressed budget. If they exceed it, choose whether to
+export without any frames or cancel. Otherwise Share asks before omitting
+unloaded sequences. Only included frames play without the original folder.
+See [CONVENTIONS section 12](../CONVENTIONS.md#12-test-data-16) for the limits.
 
 ## Python and the file format
 
@@ -131,16 +132,19 @@ seq.pack()                            # the compact form a shared page embeds
 plan.add_reconstructed_flame("voxels", "/data/run3/voxels", burner_id="burner-main")
 ```
 
-The NPZ members are `voxels` (M×3 float64, C order, metres, empty shape (0, 3))
-and `voxel_size` (0-d float64); time exists only in the filename. Coordinates
-are right-handed, Z-up rig coordinates. The example's rig is the plan frame.
+For the recommended NPZ encoding, follow the example. Deflate `voxels.npy`
+(M×3 float64 in C order, empty shape (0, 3)) and `voxel_size.npy` (a float64
+scalar). Both readers also accept uncompressed entries, suffixless NPY members,
+Fortran order and 4- or 8-byte floats or signed integers in either byte order.
+Time exists only in the filename. Coordinates are in metres in the right-handed,
+Z-up rig frame. The example's rig is the plan frame.
 Its 192³ endpoint-inclusive grid spans x/y [-1.5, 1.5] m and z [-0.1, 2.9] m,
 with pitch 3/191 m and stored `voxel_size` 3/192 m. Occupancy starts just above
 the floor; no reconstruction code is required to read the format.
 
-`scan_folder()` writes the same manifest the editor does, and the two engines are
+`scan_folder(folder)` returns the same manifest the editor writes. Both engines are
 held to identical manifests and identical packed bytes on the fixture. See
-CONVENTIONS.md section 11 for the rules and [the design](history/flame-playback-design.md)
+[CONVENTIONS section 11](../CONVENTIONS.md#11-reconstructed-flames-14) for the rules and [the design](history/flame-playback-design.md)
 for the reasoning.
 
 ## Deliberate limits
@@ -155,7 +159,7 @@ for the reasoning.
 - **The lattice pitch is inferred from the coordinates**, not taken from the
   pipeline's `voxel_size`: the grid is an endpoint-inclusive `linspace`, so the
   two differ by half a percent, enough to mis-index a voxel a hundred cells out.
-- **Large runs are read on every open.** A run of two million voxels a frame takes
+- **Local runs are read on every desktop open.** Two million voxels per frame take
   tens of seconds to read from NPZ; the packed form exists, and a packed-file
   source or a desktop cache is the step if such runs become common.
 - **Above 400,000 cubes the camera preview pauses while playing**, and catches up
