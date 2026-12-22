@@ -1430,7 +1430,7 @@ function reportUnresolvedIncludes(
   if (catf.length > 0 && !opts.includesResolved) {
     const named = catf.flatMap((rec) => rec.strings('OTHER_FILES')).filter(Boolean);
     issues.push(issue('warning', 'fds-catf-unresolved',
-      i18n.t("&CATF pulls {p1} into this input ({p2}), and only the file itself was read. Everything those files define — geometry, devices, surfaces — is missing from this plan. Open it in the desktop app, from the folder that holds them.", { p1: named.length > 0 ? i18n.t("{p1} other file(s)", { p1: named.length }) : i18n.t("other files"), p2: named.length > 0 ? named.join(', ') : 'unnamed' })));
+      i18n.t("&CATF pulls {p1} into this input ({p2}), and only the file itself was read. Everything those files define — geometry, devices, surfaces — is missing from this plan. Open it in the desktop app, from the folder that holds them.", { p1: named.length > 0 ? i18n.t("{p1} other file(s)", { p1: named.length }) : i18n.t("other files"), p2: named.length > 0 ? named.join(', ') : i18n.t("unnamed") })));
   }
 }
 

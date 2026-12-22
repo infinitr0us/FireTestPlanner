@@ -11,6 +11,9 @@ and a plan written by any release opens in every later one.
 - **Names in the flame analysis board's 3-D view are no longer cut at its edge.** The name
   of a camera, the fire or a heat flux gauge near the edge moves in until it is whole. In
   the video and PNG export such a name no longer runs over the panel beside the view.
+- **English words left in the French interface.** The as-built offset ("high", "low" and the
+  compass directions), the yes/no readings of the camera, hood and ceiling inspectors, the
+  gas species soot and other, and a few words in the test data dialog and in messages.
 
 ## [0.10.0] - 2026-12-18
 

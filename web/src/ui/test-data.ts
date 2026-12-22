@@ -30,7 +30,9 @@ const SHAPES: Record<TestDataTable['shape'], string> = {
   get fds() { return i18n.t("FDS device or HRR output"); },
   get plain() { return i18n.t("Plain table, one header row"); },
 };
-const SHAPE_SHORT: Record<TestDataTable['shape'], string> = { 'paired-time': 'logger', processed: 'processed', fds: 'FDS', plain: 'plain' };
+const SHAPE_SHORT: Record<TestDataTable['shape'], string> = {
+  get 'paired-time'() { return i18n.t("logger"); }, get processed() { return i18n.t("processed"); }, fds: 'FDS', get plain() { return i18n.t("plain"); },
+};
 const ACCEPT = '.xlsx,.xlsm,.csv,.tsv,.txt';
 
 /** A file read for drafting, kept for the session so sheet changes need no re-read. */

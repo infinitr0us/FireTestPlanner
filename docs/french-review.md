@@ -26,6 +26,7 @@ terms in their engineering context:
 | as the hood sees it / response time | vu par la hotte / temps de réponse | Flame analysis plot bar and legend | avec la réponse de la hotte; confirm for a first-order instrument lag. |
 | heat released | chaleur dégagée | Flame analysis plot bar, key numbers | énergie dégagée; MJ on the axis either way. |
 | pool fire (Heskestad) | feu de nappe | Flame analysis height plot and note | feu de bac; confirm the term for a liquid pan fire. |
+| logger (a test data file's kind) | acquisition | Test data dialog, sheet list | enregistreur; short for *export d’acquisition*. |
 | as built / pose | tel que construit / pose | Survey overlay and inspector | relevé réel / position et orientation; confirm wording for movable instruments. |
 | lattice pitch | pas du réseau | Reconstructed-flame diagnostics | pas de grille; distinguish spacing from voxel size. |
 | boundary patch | zone de frontière | FDS result errors | portion de paroi; keep the FDS output family distinct from a physical wall. |
@@ -42,7 +43,8 @@ The unit-test catalogue guard parses all production TypeScript under `web/src`
 using the parser already supplied by Vite. It follows named import aliases and
 namespace imports, collects string and static-template keys and both plural forms,
 and fails on parse errors, dynamic keys, detached translators, namespace
-destructuring and translation re-exports. It also compares placeholder sets.
+destructuring and translation re-exports. An English word written as a value of a
+translated message, or as an inspector reading, fails too. It also compares placeholder sets.
 The shipped camera notes have a separate coverage test so a changed seed note
 cannot silently fall back. Key collection verifies wrapped calls; reviewing new
 visible text for wrapping remains part of UI review.

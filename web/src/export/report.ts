@@ -130,7 +130,7 @@ function setOutTable(doc: PlanDocument, unit: LengthUnit): string {
       facing = facingText(forwardOf(quatOf(obj)), true);
     }
     if (isVelocityProbe(obj)) { type = 'velocity probe'; facing = obj.transform?.rotation_quat ? facingText(forwardOf(quatOf(obj)), true) : i18n.t("axis unstated"); }
-    if (isGasSampling(obj)) { type = 'gas sample'; facing = i18n.t("Species: {p1}{p2}", { p1: obj.species.join(', ') || i18n.t("unstated"), p2: obj.inDuct ? i18n.t("; in duct") : '' }); }
+    if (isGasSampling(obj)) { type = 'gas sample'; facing = i18n.t("Species: {p1}{p2}", { p1: obj.species.map(domainLabel).join(', ') || i18n.t("unstated"), p2: obj.inDuct ? i18n.t("; in duct") : '' }); }
     if (isLoadCell(obj)) { type = 'load cell'; facing = i18n.t("{p1} kg; platform {p2}", { p1: obj.capacity_kg ?? i18n.t("Unstated"), p2: obj.platform_m ? obj.platform_m.map(fmt).join(' x ') + i18n.unitSpace() + unit : i18n.t("unstated (point)") }); }
     rows.push(`<tr data-object-id="${esc(obj.id)}">`
       + [cell(displayName(obj)), cell(domainLabel(type)), ...[x, y, z, aim, standoff, facing].map(v => cell(v, 'coord'))].join('')
@@ -301,7 +301,7 @@ function equipmentTable(doc: PlanDocument, unit: LengthUnit): string {
 
   for (const obj of doc.objects.filter(isNewInstrument)) {
     const detail = isVelocityProbe(obj) ? i18n.t("Range: {p1} m/s; {p2}", { p1: obj.range_m_s ?? i18n.t("unstated"), p2: obj.transform?.rotation_quat ? facingText(forwardOf(quatOf(obj)), true) : i18n.t("axis unstated") })
-      : isGasSampling(obj) ? `${obj.species.join(', ') || i18n.t("Species unstated")}${obj.inDuct ? i18n.t("; in duct") : ''}`
+      : isGasSampling(obj) ? `${obj.species.map(domainLabel).join(', ') || i18n.t("Species unstated")}${obj.inDuct ? i18n.t("; in duct") : ''}`
         : i18n.t("Capacity: {p1} kg; platform {p2}", { p1: obj.capacity_kg ?? i18n.t("unstated"), p2: obj.platform_m ? obj.platform_m.map(v => formatLength(v, unit)).join(' x ') + i18n.unitSpace() + unit : i18n.t("unstated (point)") });
     rows.push('<tr>' + [
       `<td><span class="swatch" style="background:${esc(objectColor(obj))}"></span>${esc(displayName(obj))}</td>`,

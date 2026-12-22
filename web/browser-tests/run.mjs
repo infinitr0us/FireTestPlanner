@@ -1186,6 +1186,14 @@ try {
     frenchState.toolbar.includes('Enregistrer') && frenchState.palette.some(s => s.includes('Bac de combustible'))
     && frenchState.inspector.includes('Nom') && frenchState.checks.some(s => /intrinsèques|brûleur|flamme|panache|fluxmètre/.test(s))
     && frenchState.lang === 'fr' && frenchState.stored === 'fr');
+  // Words given to a translated sentence or a reading, which no key covers by itself.
+  await click('[...document.querySelectorAll(".outliner__row")].find(r=>r.textContent.includes("FLIR A8303sc MWIR"))');
+  await waitFor(() => evaluate('[...document.querySelectorAll("#inspector .readout__label")].some(e=>e.textContent==="Base de flamme cadrée")'), 'French camera inspector');
+  await click('[...document.querySelectorAll("#inspector .as-built button")].find(b=>b.textContent==="Relever la pose construite")');
+  await waitFor(() => evaluate('!!document.querySelector(".as-built__offset")'), 'French as-built offset');
+  const frenchReadings = await evaluate('[document.querySelector(".as-built__offset"), ...document.querySelectorAll("#inspector .readout__value")].map(e => e.textContent)');
+  check('French as-built offset and readings hold no English word: ' + frenchReadings[0], frenchReadings[0].includes('vers le haut')
+    && frenchReadings.some(s => /^(Oui|Non)$/.test(s)) && !frenchReadings.some(s => /\b(yes|no|low|high|east|west|north|south)\b/.test(s)));
   const frenchOverflow = await evaluate(`
     [...document.querySelectorAll('.toolbar__group, .panel--left > section, #inspector')]
       .filter(e => e.scrollWidth > e.clientWidth + 1)

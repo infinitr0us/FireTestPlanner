@@ -73,10 +73,11 @@ describe('interface language', () => {
       expect(placeholders(fr[key]), key).toEqual(placeholders(key));
     }
   });
-  it('collects aliases, namespace calls, templates and both plural keys, and rejects hidden calls', () => {
+  it('collects aliases, namespace calls, templates and both plural keys, and rejects hidden calls and untranslated values', () => {
     const collected = collectKeys(resolve('scripts/fixtures'));
     expect(collected.keys).toEqual(['double', 'first', 'many', 'one', 'others', 'single', 'template']);
-    expect(collected.errors).toHaveLength(4);
+    expect(collected.errors).toHaveLength(7);
+    expect(collected.errors.filter(e => e.includes('translate the')).map(e => /"(.*)"/.exec(e)![1])).toEqual(['yes', 'no', 'high']);
   });
   it('covers every shipped camera note without changing custom notes', () => {
     for (const preset of BUILTIN_CAMERA_PRESETS) expect(presetNote(preset)).toBe(preset.note);

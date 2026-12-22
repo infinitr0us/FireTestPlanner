@@ -310,7 +310,7 @@ export class FdsResultsDialog {
       for (const f of missing) data.warnings.push(i18n.t("Missing: {p1}", { p1: f.file }));
       const groups = new Map<string, Dataset>();
       for (const field of data.fields.filter((f) => source.files.has(f.file))) {
-        const plane = field.kind === 'slice' ? i18n.t(" · request {p1}", { p1: field.plane ?? 'all' }) : '';
+        const plane = field.kind === 'slice' ? i18n.t(" · request {p1}", { p1: field.plane ?? i18n.t("all") }) : '';
         const label = `${field.kind === 'slice' ? i18n.t("Slice") : field.kind === 'boundary' ? i18n.t("Wall") : i18n.t("3D preview")} · ${field.quantity}${plane}`;
         const key = `${label}/${field.unit}`;
         if (!groups.has(key)) groups.set(key, { label, fields: [] });

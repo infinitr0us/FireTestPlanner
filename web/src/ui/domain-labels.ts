@@ -24,6 +24,7 @@ export function domainLabel(value: string): string {
     case 'square': return t('Square');
     case 'rectangle': return t('Rectangle');
     case 'other': return t('Other');
+    case 'soot': return t('Soot');
     case 'nominal': return t('Nominal');
     case 'datasheet': return t('Datasheet');
     case 'calibrated': return t('Calibrated');

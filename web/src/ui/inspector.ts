@@ -167,6 +167,8 @@ const TONE: Record<InstrumentStatus, ReadoutTone> = {
   ok: 'good', warn: 'warn', bad: 'bad', muted: 'muted',
 };
 
+const yesNo = (v: boolean): string => domainLabel(v ? 'yes' : 'no');
+
 export class Inspector {
   private linkedFiles: LinkedFilesPanel;
   private flamePanel: FlamePanel | null = null;
@@ -449,9 +451,9 @@ export class Inspector {
     const azimuth = this.store.document.coordinateSystem.northAzimuth_rad;
     const x = azimuth == null ? delta[0] : delta[0] * Math.cos(azimuth) + delta[1] * Math.sin(azimuth);
     const y = azimuth == null ? delta[1] : -delta[0] * Math.sin(azimuth) + delta[1] * Math.cos(azimuth);
-    const directions = azimuth == null ? [x < 0 ? i18n.t("in -X") : i18n.t("in +X"), y < 0 ? i18n.t("in -Y") : i18n.t("in +Y")] : [x < 0 ? 'west' : 'east', y < 0 ? 'south' : 'north'];
+    const directions = azimuth == null ? [x < 0 ? i18n.t("in -X") : i18n.t("in +X"), y < 0 ? i18n.t("in -Y") : i18n.t("in +Y")] : [x < 0 ? i18n.t("west") : i18n.t("east"), y < 0 ? i18n.t("south") : i18n.t("north")];
     panel.append(h('p', { class: 'panel__hint as-built__offset' }, [
-      i18n.t("As built is {p1} {p2}, {p3} {p4} and {p5} {p6} of the plan (plan offset {p7}).", { p1: fmt(x), p2: directions[0], p3: fmt(y), p4: directions[1], p5: fmt(delta[2]), p6: delta[2] < 0 ? 'low' : 'high', p7: fmt(Math.hypot(...delta.slice(0, 2))) }),
+      i18n.t("As built is {p1} {p2}, {p3} {p4} and {p5} {p6} of the plan (plan offset {p7}).", { p1: fmt(x), p2: directions[0], p3: fmt(y), p4: directions[1], p5: fmt(delta[2]), p6: delta[2] < 0 ? i18n.t("low") : i18n.t("high"), p7: fmt(Math.hypot(...delta.slice(0, 2))) }),
     ]));
     const date = textField(obj.asBuilt.measured ?? '', value => {
       const candidate = { ...obj, asBuilt: { ...obj.asBuilt!, measured: value || null } };
@@ -1025,8 +1027,8 @@ export class Inspector {
     const framing = framingOf(this.store.document, cam);
     if (framing) {
       items.push(
-        readout(i18n.t("Flame base in frame"), framing.base ? 'yes' : 'no', framing.base ? 'good' : 'bad'),
-        readout(i18n.t("Flame tip in frame"), framing.tip ? 'yes' : 'no', framing.tip ? 'good' : 'bad'),
+        readout(i18n.t("Flame base in frame"), yesNo(framing.base), framing.base ? 'good' : 'bad'),
+        readout(i18n.t("Flame tip in frame"), yesNo(framing.tip), framing.tip ? 'good' : 'bad'),
         readout(i18n.t("Plume in frame"), `${i18n.numberText((framing.fraction * 100).toFixed(0))}${i18n.unitSpace("")}%`,
           framing.fraction > 0.999 ? 'good' : 'bad'),
         readout(i18n.t("Flame unobstructed"), framing.unobstructed === null ? i18n.t("no centreline in frame")
@@ -1306,7 +1308,7 @@ export class Inspector {
       const eccentricity = Math.hypot(off.u, off.v);
 
       // Over the fire or not comes first: everything below assumes it is.
-      items.push(readout(i18n.t("Fire under the opening"), off.inside ? 'yes' : 'no',
+      items.push(readout(i18n.t("Fire under the opening"), yesNo(off.inside),
         off.inside ? 'good' : 'bad'));
       items.push(readout(i18n.t("Offset from opening centre"), formatLengthWithUnit(eccentricity, unit),
         eccentricity < 0.1 ? 'muted' : undefined));
@@ -1478,7 +1480,7 @@ export class Inspector {
     for (const burner of sources) {
       if (sources.length > 1) items.push(readout(i18n.t("Burner"), displayName(burner), 'muted'));
       const covered = ceilingCoversXY(slab, positionOf(burner)[0], positionOf(burner)[1]);
-      items.push(readout(i18n.t("Covers the fire"), covered ? 'yes' : 'no', 'muted'));
+      items.push(readout(i18n.t("Covers the fire"), yesNo(covered), 'muted'));
       const tip = flameTipZM(burner);
       if (tip !== null && covered) {
         const clearance = soffit - tip;
@@ -1621,7 +1623,7 @@ export class Inspector {
 
   private renderGasSampling(g: GasSamplingObject): void {
     this.root.append(sectionTitle(i18n.t("Gas sample")));
-    for (const species of GAS_SPECIES) this.root.append(row(species, checkboxField(g.species.includes(species), checked =>
+    for (const species of GAS_SPECIES) this.root.append(row(domainLabel(species), checkboxField(g.species.includes(species), checked =>
       this.patch(g.id, 'Set gas species', o => {
         const gas = o as GasSamplingObject;
         gas.species = checked ? [...gas.species, species] : gas.species.filter(s => s !== species);

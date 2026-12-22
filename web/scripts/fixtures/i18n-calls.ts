@@ -10,4 +10,7 @@ gettext(`dynamic ${1}`);
 const detached = gettext;
 const { t } = messages;
 messages['t']('computed');
+const readout = (label: string, value: string): string => label + value;
+readout(gettext('single'), 1 > 0 ? 'yes' : 'no');
+messages.t('single', { side: 1 > 0 ? 'high' : gettext('double'), unit: '°' });
 

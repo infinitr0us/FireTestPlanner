@@ -186,7 +186,7 @@ export function testDataChecks(plan: PlanDocument): Issue[] {
       if (!valid) issues.push({ severity: 'warning', code: 'test-data-dangling', objectId: c.object, sourceId: source.id,
         message: i18n.t("Source \"{p1}\": channel \"{p2}\" targets a missing or incompatible object or bead.", { p1: source.name, p2: c.channel }) });
       if (seen.has(key)) issues.push({ severity: 'warning', code: 'test-data-duplicate', objectId: c.object, sourceId: source.id,
-        message: i18n.t("Source \"{p1}\" maps object \"{p2}\" and bead {p3} more than once.", { p1: source.name, p2: c.object, p3: c.bead ?? 'none' }) });
+        message: i18n.t("Source \"{p1}\" maps object \"{p2}\" and bead {p3} more than once.", { p1: source.name, p2: c.object, p3: c.bead ?? i18n.t("none") }) });
       seen.add(key);
     }
   }

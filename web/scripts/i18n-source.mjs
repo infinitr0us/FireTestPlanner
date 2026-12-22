@@ -29,6 +29,16 @@ export function parseFile(path) {
   return { source, ast: result.program };
 }
 
+/** Plain words in a value: a literal, or either side of a choice. Names, numbers and units
+ *  come from variables, so a word written here is English that no catalogue entry covers.
+ *  `null` is what the plan file itself says. */
+function plainWords(node) {
+  if (!node) return [];
+  if (node.type === 'ConditionalExpression') return [...plainWords(node.consequent), ...plainWords(node.alternate)];
+  if (node.type === 'LogicalExpression') return [...plainWords(node.left), ...plainWords(node.right)];
+  return node.type === 'Literal' && typeof node.value === 'string' && node.value !== 'null' && /[A-Za-z]{2,}/.test(node.value) ? [node.value] : [];
+}
+
 export function collectKeys(root) {
   const keys = new Set();
   const errors = [];
@@ -67,6 +77,9 @@ export function collectKeys(root) {
         errors.push(`${file}:${node.start}: translation calls must use direct, named properties`);
       }
       if (node.type !== 'CallExpression') return;
+      if (node.callee.type === 'Identifier' && node.callee.name === 'readout') {
+        for (const word of plainWords(node.arguments[1])) errors.push(`${file}:${node.start}: translate the reading "${word}"`);
+      }
       const name = node.callee.type === 'Identifier' ? imported.get(node.callee.name)
         : node.callee.type === 'MemberExpression' && namespaces.has(node.callee.object.name) ? node.callee.property.name : '';
       if (!['t', 'plural'].includes(name)) return;
@@ -77,6 +90,10 @@ export function collectKeys(root) {
           : arg.type === 'TemplateLiteral' && !arg.expressions.length ? arg.quasis[0].value.cooked : null;
         if (key === null) errors.push(`${file}:${node.start}: translation keys must be static literals`);
         else keys.add(key);
+      }
+      const values = node.arguments[name === 'plural' ? 3 : 1];
+      for (const property of values?.type === 'ObjectExpression' ? values.properties : []) {
+        for (const word of plainWords(property.value)) errors.push(`${file}:${node.start}: translate the value "${word}" of a translated message`);
       }
     });
   }
