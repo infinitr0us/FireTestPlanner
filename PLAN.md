@@ -128,11 +128,11 @@ Each feature guide lists its own deliberate limits ([FDS results](docs/fds-resul
 
 ## 6. Next
 
-- **v0.10.0**: release the flame analysis board.
-- Candidates, none scheduled:
-  - Flame playback: the flame's envelope in the drawing export, linked video as a clock follower
-    through the reserved `timeOffset_s`, a packed-file source for very large runs.
-  - Flame analysis board: whatever the engineers' next round of feedback asks for; the design doc
-    keeps the ideas raised so far.
-  - FDS: geometry export, once mesh and surface choices have a place in the format.
-  - The questions in section 4.
+Candidates, none scheduled:
+
+- Flame playback: the flame's envelope in the drawing export, linked video as a clock follower
+  through the reserved `timeOffset_s`, a packed-file source for very large runs.
+- Flame analysis board: whatever the engineers' next round of feedback asks for; the design doc
+  keeps the ideas raised so far.
+- FDS: geometry export, once mesh and surface choices have a place in the format.
+- The questions in section 4.
