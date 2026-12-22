@@ -5,6 +5,13 @@ while the version is 0.x, a minor release may change behaviour. The plan file fo
 has its own version (`fire-test-plan` 1.0.0 to 1.7.0, one JSON Schema each in `schema/`),
 and a plan written by any release opens in every later one.
 
+## [Unreleased]
+
+### Fixed
+- **Names in the flame analysis board's 3-D view are no longer cut at its edge.** The name
+  of a camera, the fire or a heat flux gauge near the edge moves in until it is whole. In
+  the video and PNG export such a name no longer runs over the panel beside the view.
+
 ## [0.10.0] - 2026-12-18
 
 The flame analysis board. No plan format change (still 1.7.0 at most): the board reads

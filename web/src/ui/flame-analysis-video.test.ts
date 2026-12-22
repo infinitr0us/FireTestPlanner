@@ -98,6 +98,21 @@ describe('composition evidence (B10, B19)', () => {
     const keyY = c.ctx.fillText.mock.calls.find((a: any[]) => a[0] === qualityKey('noHull').text)[2];
     expect(keyY).toBeGreaterThan(plotBottom);
   });
+  it('keeps the names in the 3-D view whole inside its panel, and leaves out those out of view', () => {
+    const c = drawing(), label = (text: string, x: number, y = 200): any => ({ text, x, y, below: false, pressed: false });
+    c.panel = () => ({ x: 100, y: 50, w: 600, h: 400 });
+    c.ctx.roundRect = vi.fn();
+    c.source.scene = { setFrame: () => {}, renderTo: () => null,
+      labelsAt: () => [label('inside', 300), label('at the left edge', 4), label('just outside', 610), label('top', 300, 2), label('gone', 900)] };
+    c.scene({ x: 0, y: 0, w: 0, h: 0 }, 0);
+    const boxes = c.ctx.roundRect.mock.calls;
+    expect(c.ctx.fillText.mock.calls.map((a: any[]) => a[0])).toEqual(['inside', 'at the left edge', 'just outside', 'top']);
+    expect(boxes[0].slice(0, 2)).toEqual([100 + 300 - ('inside'.length * 7 + 14) / 2, 50 + 200 - 16 - 11]);
+    for (const [x, y, w, h] of boxes) {
+      expect(x).toBeGreaterThanOrEqual(100); expect(x + w).toBeLessThanOrEqual(700);
+      expect(y).toBeGreaterThanOrEqual(50); expect(y + h).toBeLessThanOrEqual(450);
+    }
+  });
   it('takes the coverage the board already worked out instead of measuring it again', async () => {
     const c = drawing(), hull = vi.fn(() => null), share = vi.fn(() => 0.42);
     c.source.hull = hull; c.source.coverage = share;

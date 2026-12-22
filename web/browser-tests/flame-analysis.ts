@@ -11,6 +11,7 @@ import { setLanguage } from '../src/ui/i18n';
 import { projectHull } from '../src/core/flame-analysis';
 import type { CameraObject } from '../src/core/types';
 import { coverage } from '../src/ui/flame-analysis-cameras';
+import { namesAllRound } from './site-names';
 
 type Check = { name: string; passed: boolean; detail?: string };
 
@@ -332,6 +333,8 @@ export async function checkFlameAnalysis(workspace: FlameAnalysisWorkspace): Pro
     check('the fire’s label hangs just below its rim', fireLabel.center.y < 0 && top > anchorY && top < anchorY + 12, [top, anchorY]);
     check('the export draws the fire’s label below its point too', feedback.scene.labelsAt(640, 360).some((l: any) => l.text === 'Steel pan, 0.4 m square' && l.below));
   } else check('the fire is labelled in the 3-D view', false, 'no visible label for the fire');
+  const round = namesAllRound(feedback.scene);
+  check('the edge of the 3-D view cuts no name, whichever way it is turned', round.seen > 72 && round.moved > 0 && !round.cut.length, round);
 
   // The board without its plots: the pictures beside the 3-D view, both larger.
   const plotsToggle = $<HTMLButtonElement>('.flame-analysis__plots-toggle')!;

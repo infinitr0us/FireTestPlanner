@@ -22,6 +22,7 @@ import {
   buildThermocouple, buildWall, LAYER_CEILING, LAYER_EDITOR,
 } from './builders';
 import { FlameMesh } from './flame';
+import { keepWhole } from './labels';
 
 export type SceneView = 'site' | 'flame';
 /** Cubes (the hull as reconstructed) or the smoothed surface of format 1.1. */
@@ -61,6 +62,8 @@ export class AnalysisScene {
   private request = 0;
   private active = true;
   private dirty = true;
+  /** A name reads differently: its place depends on its length, the picture does not. */
+  private labelsDirty = false;
   private lookFrom = new THREE.Vector3(0, -1, 0.4);
   private siteSide = new THREE.Vector3(0, -1, 0.55).normalize();
   private exportRenderer?: THREE.WebGLRenderer;
@@ -162,6 +165,7 @@ export class AnalysisScene {
     if (el.textContent !== text) el.textContent = text;
     el.setAttribute('aria-pressed', String(plotted));
     el.classList.toggle('flame-analysis__gauge-label--on', plotted);
+    this.labelsDirty = true;
   }
 
   /** Move the view into another element (the board rebuilds its layout per event). */
@@ -179,6 +183,7 @@ export class AnalysisScene {
     this.site.traverse(o => {
       if (o instanceof CSS2DObject && labels.has(o.userData.planId)) o.element.textContent = labels.get(o.userData.planId)!;
     });
+    this.labelsDirty = true;
   }
 
   /** The site plan, with each analysis camera labelled by its short name. */
@@ -424,9 +429,10 @@ export class AnalysisScene {
   private animate = (): void => {
     this.request = requestAnimationFrame(this.animate);
     this.controls.update();
-    if (!this.dirty) return;
-    this.dirty = false;
-    this.render();
+    if (this.dirty) {
+      this.dirty = false;
+      this.render();
+    } else if (this.labelsDirty) this.renderLabels();
   };
 
   /** Run the render loop only while the board is on screen; `renderTo` needs no loop. */
@@ -439,7 +445,32 @@ export class AnalysisScene {
 
   render(): void {
     this.renderer.render(this.scene, this.camera);
+    this.renderLabels();
+  }
+
+  /** The names over the picture, each moved in as far as the view's edge would cut it. */
+  private renderLabels(): void {
+    this.labelsDirty = false;
     this.labelRenderer.render(this.scene, this.camera);
+    const { width, height } = this.labelRenderer.getSize();
+    // Every size is read before any label moves, so the page is laid out once.
+    const moves = this.labelPoints(this.camera, width, height).filter(({ label }) => label.element.style.display !== 'none').map(({ label, x, y }) => {
+      const { offsetWidth: w, offsetHeight: h } = label.element;
+      return { style: label.element.style, by: keepWhole([x, y], { x: x - label.center.x * w, y: y - label.center.y * h, w, h }, width, height) };
+    });
+    // Beside the transform, which is the label renderer's own.
+    for (const { style, by } of moves) style.translate = by ? `${by[0]}px ${by[1]}px` : '';
+  }
+
+  /** The visible labels in front of a camera, and where their points are in its picture. */
+  private labelPoints(camera: THREE.Camera, width: number, height: number): { label: CSS2DObject; x: number; y: number }[] {
+    const out: { label: CSS2DObject; x: number; y: number }[] = [];
+    this.scene.traverseVisible((o) => {
+      if (!(o instanceof CSS2DObject) || !o.element.textContent) return;
+      const p = o.getWorldPosition(new THREE.Vector3()).project(camera);
+      if (Math.abs(p.z) <= 1) out.push({ label: o, x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height });
+    });
+    return out;
   }
 
   /** The view at the board's camera pose, `width` x `height` pixels, for a video or
@@ -454,23 +485,15 @@ export class AnalysisScene {
     return this.exportRenderer.domElement;
   }
 
-  /** The visible labels (cameras, the fire) where `renderTo` puts them; `below` for
-   *  one that hangs below its point (the fire's, under its rim) rather than above it. */
+  /** The labels (cameras, the fire) where `renderTo` puts their points, also just outside
+   *  the picture: `keepWhole` says which of them show. `below` for one that hangs below its
+   *  point (the fire's, under its rim) rather than above it. */
   labelsAt(width: number, height: number): { id?: string; text: string; x: number; y: number; below: boolean; pressed: boolean }[] {
-    const camera = this.exportCamera(width, height);
-    const out: { id?: string; text: string; x: number; y: number; below: boolean; pressed: boolean }[] = [];
     this.scene.updateMatrixWorld();
-    this.scene.traverseVisible((o) => {
-      if (!(o instanceof CSS2DObject) || !o.element.textContent) return;
-      const p = o.getWorldPosition(new THREE.Vector3()).project(camera);
-      if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return;
-      out.push({
-        id: o.userData.planId as string | undefined, text: o.element.textContent,
-        x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height, below: o.center.y < 0,
-        pressed: o.element.getAttribute('aria-pressed') === 'true',
-      });
-    });
-    return out;
+    return this.labelPoints(this.exportCamera(width, height), width, height).map(({ label, x, y }) => ({
+      id: label.userData.planId as string | undefined, text: label.element.textContent!, x, y, below: label.center.y < 0,
+      pressed: label.element.getAttribute('aria-pressed') === 'true',
+    }));
   }
 
   private exportCamera(width: number, height: number): THREE.PerspectiveCamera {

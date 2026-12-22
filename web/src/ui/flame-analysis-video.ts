@@ -21,6 +21,7 @@ import { mp4Colour, muxMp4, type Mp4Colour, type Mp4Sample } from '../core/mp4';
 import { I420_COLOUR, rgbaToI420 } from '../core/yuv';
 import { thermalCaption, thermalStops, thermalTicks, type ThermalPictures, type ThermalPicture } from './flame-analysis-thermal';
 import type { AnalysisScene } from '../scene/flame-analysis';
+import { keepWhole } from '../scene/labels';
 import { coverage, coverageCaption, drawOutline, hullSquares, packTiles, placement, rowHeights, type PictureMode } from './flame-analysis-cameras';
 import {
   colourOf, dashOf, qualityKey, readoutDecimals, readoutText, type Band, type Moment, type PlotLine, type PlotSpec,
@@ -320,10 +321,13 @@ export class Composer {
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     for (const label of scene.labelsAt(pw, ph)) {
-      // Above its point, or (the fire's) hanging below it as on the board.
-      const x = inner.x + label.x / this.scale, y = inner.y + label.y / this.scale + (label.below ? 16 : -16);
       const text = (label.id ? source.labelText?.(label.id, index) : undefined) ?? label.text;
       const w = ctx.measureText(text).width + 14;
+      // Above its point, or (the fire's) hanging below it, and whole at the panel's edge, as on the board.
+      const px = label.x / this.scale, py = label.y / this.scale, middle = py + (label.below ? 16 : -16);
+      const by = keepWhole([px, py], { x: px - w / 2, y: middle - 11, w, h: 22 }, inner.w, inner.h);
+      if (!by) continue;
+      const x = inner.x + px + by[0], y = inner.y + middle + by[1];
       ctx.fillStyle = k.label;
       // A gauge whose plot is shown keeps its pressed outline, as on the board.
       ctx.strokeStyle = label.pressed ? k.accent : k.border;
