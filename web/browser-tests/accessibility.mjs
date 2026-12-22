@@ -235,7 +235,8 @@ export async function accessibility({ web, origin, send, evaluate, click, key, o
   check('Escape closes the empty flame analysis board', await evaluate(`!document.querySelector('dialog.flame-analysis[open]')`));
   await openTab();
   await send('Page.navigate', { url: origin + '/browser-tests/flame-analysis.html' });
-  await waitFor(() => evaluate(`document.querySelectorAll('.flame-analysis__picture').length===4 && [...document.querySelectorAll('.flame-analysis__picture')].every(c=>c.width>1)`), 'flame analysis loaded', 60000);
+  // Loaded is every picture drawn (it has its description then), the IR one too: its tile says "loading" until its temperatures are there.
+  await waitFor(() => evaluate(`document.querySelectorAll('.flame-analysis__picture[aria-label]').length===4 && [...document.querySelectorAll('.flame-analysis__thermal-missing')].every(m=>!m.textContent)`), 'flame analysis loaded', 60000);
   await click(`document.querySelector('.flame-analysis__step[data-step=hrr]')`);
   await scan('Flame analysis loaded');
   await key('Escape', 'Escape', 27);
