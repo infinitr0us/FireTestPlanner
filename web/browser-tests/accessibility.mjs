@@ -93,6 +93,10 @@ export async function accessibility({ web, origin, send, evaluate, click, key, o
   check('plot Expand preserves focus and restores content', await evaluate(`document.activeElement.matches('[data-plot-control=collapse][aria-expanded=true]') && !!document.querySelector('.plot-panel svg')`));
   check('frame and plot readouts do not announce every frame', await evaluate(`
     [...document.querySelectorAll('.playback-bar output,.plot-panel output')].every(e=>e.getAttribute('aria-live')==='off')`));
+  // The inspector redraws one task after a selection, later still while the scene is
+  // being drawn. Until then it shows the previous object, and a redraw landing between
+  // Tab and the reading takes the focused field away.
+  await waitFor(() => evaluate(`document.querySelector('#inspector .field input[type=text]')?.value.startsWith('Heptane pan')`), 'inspector of the selected pan');
   await evaluate(`document.querySelector('#inspector .field__vec input').focus()`); await key('Tab', 'Tab', 9);
   check('inspector text inputs have the shared visible focus ring', await evaluate(`getComputedStyle(document.activeElement).outlineStyle==='solid' && getComputedStyle(document.activeElement).outlineWidth==='2px'`));
   const rootLayout = await evaluate(`({ y:scrollY, boxes:[document.documentElement,document.body,document.querySelector('#toolbar'),document.querySelector('.layout')].map(e=>({tag:e.tagName,top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,scrollTop:e.scrollTop,scrollHeight:e.scrollHeight,overflow:getComputedStyle(e).overflow})) })`);
