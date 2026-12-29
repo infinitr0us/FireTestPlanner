@@ -1,8 +1,8 @@
 # FireTestPlanner: plan and roadmap
 
-Status: **v0.10.0** is the latest release (2026-12-18, plan format 1.7.0). It added the flame
-analysis board (flame analysis folder format 1.0.0, event formats 1.0.0 to 1.4.0). The French
-interface ships as a draft.
+Status: **v0.10.1** is the latest release (2026-12-29, plan format 1.7.0): three fixes to v0.10.0,
+which added the flame analysis board (flame analysis folder format 1.0.0, event formats 1.0.0 to
+1.4.0). The French interface ships as a draft.
 
 This file is the living roadmap: what the tool covers, the decisions that bind new work, what is still
 open and what is known not to work. The format rules are in [CONVENTIONS.md](CONVENTIONS.md) and the

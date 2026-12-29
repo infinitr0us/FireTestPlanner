@@ -5,18 +5,26 @@ while the version is 0.x, a minor release may change behaviour. The plan file fo
 has its own version (`fire-test-plan` 1.0.0 to 1.7.0, one JSON Schema each in `schema/`),
 and a plan written by any release opens in every later one.
 
-## [Unreleased]
+## [0.10.1] - 2026-12-29
+
+Three fixes. No format change: plans (1.7.0 at most) and flame analysis folders are as in
+0.10.0, and a plan written by 0.10.1 opens in 0.10.0.
 
 ### Fixed
+- **Duplicate no longer copies a survey.** The copy of an object with an as-built record
+  had the original's measured position and date, in the drawing, the instrument CSV and
+  `fireplan`. The record now stays with the original. A plan saved earlier keeps such a
+  copied record: remove it with **Clear** under **As built** in the copy's inspector.
 - **Names in the flame analysis board's 3-D view are no longer cut at its edge.** The name
   of a camera, the fire or a heat flux gauge near the edge moves in until it is whole. In
   the video and PNG export such a name no longer runs over the panel beside the view.
 - **English words left in the French interface.** The as-built offset ("high", "low" and the
   compass directions), the yes/no readings of the camera, hood and ceiling inspectors, the
   gas species soot and other, and a few words in the test data dialog and in messages.
-- **Duplicate no longer copies a survey.** The copy of an object with an as-built record
-  had the original's measured position and date, in the drawing, the instrument CSV and
-  `fireplan`. The record now stays with the original.
+
+### Changed
+- **For developers:** Vite 8.2.6 (CVE-2026-140097, a fault in its development server) and
+  ad-hoc browser probes in `web/browser-tests/probe/`. Neither is part of the app, the page or the wheel.
 
 ## [0.10.0] - 2026-12-18
 
@@ -447,6 +455,7 @@ Plan format 1.0.0.
 - The desktop app: the same bundle in a native window (pywebview, WebView2), native
   file dialogs and recent files, packaged as one exe.
 
+[0.10.1]: https://github.com/infinitr0us/FireTestPlanner/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/infinitr0us/FireTestPlanner/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/infinitr0us/FireTestPlanner/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/infinitr0us/FireTestPlanner/compare/v0.7.0...v0.8.0
