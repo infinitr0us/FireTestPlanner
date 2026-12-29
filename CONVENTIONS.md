@@ -528,7 +528,8 @@ The planned transform remains authoritative for checks, coverage, drawings and
 set-out. The editor copies it into a survey with today's local calendar date as
 one undoable edit, then edits only that copy. The offset readout uses world X/Y
 when no north bearing is known, or east/north when one is recorded; height remains
-world Z. The measured aim fields maintain quaternion/target consistency.
+world Z. The measured aim fields maintain quaternion/target consistency. **Duplicate**
+leaves the record with the original: nobody measured the copy.
 
 `setOutCheck(doc)` and `Plan.set_out_check()` return object-origin coordinates,
 horizontal plan distance, signed measured-minus-planned height difference, the

@@ -262,6 +262,7 @@ export class Store {
         while (taken.has(`${src.id}-${i}`)) i += 1;
         copy.id = `${src.id}-${i}`;
         if (copy.name) copy.name = `${copy.name} (copy)`;
+        delete copy.asBuilt; // the survey is the original's: nobody measured the copy
         // Offset so the copy is visible rather than hidden inside the original.
         // Through `setPosition`, like every other move: a camera or a gauge keeps
         // its recorded target and is re-aimed at it from the new spot, instead of

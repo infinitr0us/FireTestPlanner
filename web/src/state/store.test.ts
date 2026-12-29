@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { setOutCheck } from '../core/asbuilt';
 import { lookAtQuat } from '../core/math';
 import { checkPlan, newPlan } from '../core/plan';
 import type { CameraObject, PlanDocument } from '../core/types';
@@ -103,6 +104,18 @@ describe('duplicating', () => {
     const copy = store.document.objects[1];
     expect(copy.transform!.aimTarget_m).toEqual([0, 0, 0.75]);
     expect(copy.transform!.position_m).toEqual([-2.5, 0.5, 1.5]);
+  });
+
+  it('leaves the survey with the original: nobody measured the copy', () => {
+    const doc = withCamera(), camera = doc.objects[0];
+    camera.asBuilt = { transform: { ...structuredClone(camera.transform!), position_m: [-3.1, 0, 1.5] }, measured: '2026-12-10', note: null };
+    const survey = structuredClone(camera.asBuilt), store = new Store(doc);
+    store.select(['cam-1']);
+    store.duplicateSelected();
+    const [original, copy] = store.document.objects;
+    expect(original.asBuilt).toEqual(survey);
+    expect('asBuilt' in copy).toBe(false);
+    expect(setOutCheck(store.document).map((r) => r.id)).toEqual(['cam-1']);
   });
 });
 

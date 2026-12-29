@@ -14,6 +14,9 @@ and a plan written by any release opens in every later one.
 - **English words left in the French interface.** The as-built offset ("high", "low" and the
   compass directions), the yes/no readings of the camera, hood and ceiling inspectors, the
   gas species soot and other, and a few words in the test data dialog and in messages.
+- **Duplicate no longer copies a survey.** The copy of an object with an as-built record
+  had the original's measured position and date, in the drawing, the instrument CSV and
+  `fireplan`. The record now stays with the original.
 
 ## [0.10.0] - 2026-12-18
 
